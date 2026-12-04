@@ -106,6 +106,8 @@ export async function setHabits(
 ): Promise<HabitDay> {
   return db.transaction('rw', db.habits, async () => {
     const next: HabitDay = { ...(await getHabits(db, profileId, date)), ...patch }
+    // A day the owner edits is theirs from then on.
+    delete next.sample
     for (const k of Object.keys(next) as (keyof HabitDay)[]) if (next[k] === undefined) delete next[k]
     await db.habits.put(next)
     return next

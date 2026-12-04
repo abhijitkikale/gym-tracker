@@ -6,6 +6,7 @@ import Icon from '../components/Icon'
 import LineChart from '../components/LineChart'
 import { listFoodRange, listHabitsRange } from '../db/dailyRepo'
 import type { GymDb } from '../db/db'
+import { hasSampleData } from '../db/sampleData'
 import { listExercises } from '../db/exerciseRepo'
 import type { CardioEntry, Exercise, FoodEntry, HabitDay, Profile, SetEntry } from '../db/types'
 import { cardioForExercise, lastTrainedExerciseId, setsForExercise } from '../db/workoutRepo'
@@ -27,6 +28,7 @@ interface Props {
   onOpenGym?: (date: string) => void
   onOpenBody?: () => void
   onOpenHealth?: () => void
+  onOpenSettings?: () => void
 }
 
 const SEGMENTS: { key: Segment; label: string }[] = [
@@ -59,8 +61,16 @@ function Seg<T extends string>({
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 
-export default function ProgressScreen({ db, profile, onBack, onOpenGym, onOpenBody, onOpenHealth }: Props) {
+export default function ProgressScreen({ db, profile, onBack, onOpenGym, onOpenBody, onOpenHealth, onOpenSettings }: Props) {
   const [segment, setSegment] = useState<Segment>('exercises')
+  const [sampleOn, setSampleOn] = useState(false)
+  useEffect(() => {
+    let on = true
+    hasSampleData(db, profile.id).then((v) => on && setSampleOn(v)).catch(() => {})
+    return () => {
+      on = false
+    }
+  }, [db, profile.id])
   const [editDate, setEditDate] = useState<string | null>(null)
   if (editDate) {
     return <DayEditor db={db} profile={profile} date={editDate} onBack={() => setEditDate(null)} />
@@ -71,6 +81,16 @@ export default function ProgressScreen({ db, profile, onBack, onOpenGym, onOpenB
       <PhotoHead src={photos.bannerRack}>
         <h1>Progress</h1>
       </PhotoHead>
+      {sampleOn && (
+        <p className="muted hint">
+          Sample data is on.{' '}
+          {onOpenSettings && (
+            <button type="button" className="text-link" onClick={onOpenSettings}>
+              Manage in Settings
+            </button>
+          )}
+        </p>
+      )}
       <Seg label="Progress section" value={segment} options={SEGMENTS} onChange={setSegment} />
       {segment === 'exercises' && <ExerciseProgress db={db} profile={profile} onOpenGym={onOpenGym} />}
       {segment === 'daily' && <DailyProgress db={db} profile={profile} onEdit={setEditDate} />}

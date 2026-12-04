@@ -205,7 +205,7 @@ function Section({ spec, db, profile }: { spec: CardSpec; db: GymDb; profile: Pr
       ) : (
         <p className="muted">No readings yet</p>
       )}
-      <LineChart points={chartPoints} />
+      <LineChart points={chartPoints} label={`${title} chart`} showDates />
       {error && (
         <p role="alert" className="error">
           {error}

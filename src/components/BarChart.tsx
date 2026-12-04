@@ -2,7 +2,7 @@ import type { ChartPoint } from './LineChart'
 
 const W = 300
 const H = 100
-const LABEL_H = 14
+const LABEL_H = 18
 const PAD = 6
 
 interface Props {
@@ -41,8 +41,8 @@ export default function BarChart({ points, label, goal }: Props) {
       )}
       {n > 0 && (
         <g fill="var(--muted)" fontSize="9" aria-hidden="true">
-          <text x={PAD} y={H + 11}>{points[0].date}</text>
-          {n > 1 && <text x={W - PAD} y={H + 11} textAnchor="end">{points[n - 1].date}</text>}
+          <text x={PAD} y={H + 15}>{points[0].date}</text>
+          {n > 1 && <text x={W - PAD} y={H + 15} textAnchor="end">{points[n - 1].date}</text>}
         </g>
       )}
     </svg>

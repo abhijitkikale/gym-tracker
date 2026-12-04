@@ -71,8 +71,11 @@ export default function App({ db: injected, splash = false }: { db?: GymDb; spla
     setTab(t)
   }
 
+  const bgKind = tab === 'today' ? 'floor' : tab === 'calendar' ? (gymDate ? 'floor' : 'rack') : 'plates'
+
   return (
     <>
+      <div className="app-bg" data-bg={bgKind} aria-hidden="true" />
       {!splashUp && profile && !reminderHidden && shouldRemindBackup(profile.lastBackupAt, new Date()) && (
         <div role="region" aria-label="Backup reminder" className="card backup-banner">
           <span>It has been a while since your last backup.</span>{' '}

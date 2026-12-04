@@ -83,6 +83,8 @@ export interface HabitDay {
   sleepHours?: number
   steps?: number
   mood?: number
+  /** Practice row added by the sample data tool. */
+  sample?: true
 }
 
 /** value: cm for body parts, kg for weight and leanMass, percent for bodyFat */
@@ -100,6 +102,8 @@ export interface BodyGoal {
   profileId: string
   part: string
   value: number
+  /** Practice row added by the sample data tool. */
+  sample?: true
 }
 
 export interface HealthReading {

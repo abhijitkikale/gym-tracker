@@ -27,11 +27,7 @@ html { background: var(--bg); }
 
 body {
   margin: 0;
-  background:
-    radial-gradient(90% 38% at 100% 0%, rgba(47, 107, 255, 0.16), transparent 70%),
-    radial-gradient(90% 38% at 0% 0%, rgba(229, 36, 43, 0.14), transparent 65%),
-    var(--bg);
-  background-attachment: fixed;
+  background: transparent; /* photo layer (.app-bg) paints behind it */
   color: var(--text);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 16px;
@@ -671,12 +667,37 @@ button { transition: transform 0.06s, background 0.15s, border-color 0.15s; }
 }
 
 /* ---------- owner photos ---------- */
-/* Subtle full-screen backdrop; cards are opaque so text never sits on the photo. */
-body::before {
-  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(4, 4, 6, 0.55), rgba(4, 4, 6, 0.8) 60%, rgba(4, 4, 6, 0.92)),
-    url('./assets/photos/bg-floor.webp') center top / cover no-repeat;
+/* Full-bleed photo behind each screen, chosen by the active tab (data-bg on .app-bg). */
+.app-bg {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--bg);
+  background-size: cover; background-position: center top; background-repeat: no-repeat;
+  --bg-img: url('./assets/photos/bg-floor.webp');
+  --shade: 0.32;
+}
+.app-bg::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(4, 4, 6, calc(var(--shade) - 0.05)) 0%, rgba(4, 4, 6, var(--shade)) 45%, rgba(4, 4, 6, 0.88) 100%);
+}
+.app-bg { background-image: var(--bg-img); }
+.app-bg[data-bg='plates'] { --bg-img: url('./assets/photos/bg-plates.webp'); --shade: 0.47; }
+.app-bg[data-bg='rack'] { --bg-img: url('./assets/photos/bg-rack.webp'); --shade: 0.1; }
+body:has(.progress) .app-bg { --bg-img: url('./assets/photos/bg-rack.webp'); --shade: 0.1; }
+body:has(.body-screen) .app-bg { --bg-img: url('./assets/photos/bg-plates.webp'); --shade: 0.47; }
+
+/* Text sitting directly on the photo gets a soft shadow for contrast. */
+.app-main h1, .app-main > .gym > label, .app-main > section > label, .app-main > .gym > .muted, .app-main > .gym > p { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); }
+
+/* Dark glass surfaces so the photo shows through; solid fallback first. */
+.card, .health-screen > div > section, .health-screen > section, .cal-grid, .menu-list button {
+  background: #0d0d13;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card, .health-screen > div > section, .health-screen > section, .cal-grid, .menu-list button, .sheet, .backup-banner {
+    background: rgba(8, 8, 12, 0.5);
+    -webkit-backdrop-filter: blur(6px) saturate(1.2); backdrop-filter: blur(6px) saturate(1.2);
+  }
+  .cal-grid { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(8, 8, 12, 0.64); }
+  .cal-head:not(.cal-photo) { background: none; }
 }
 .photo-slice {
   position: relative; margin: 0 0 16px; border-radius: var(--radius); overflow: hidden; line-height: 0;
@@ -708,3 +729,5 @@ body::before {
 .photo-link::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4, 4, 6, 0.92) 25%, rgba(4, 4, 6, 0.55)); }
 .photo-link > span { position: relative; }
 .photo-link::after { position: relative; }
+
+.gym > p > button.text-link, button.text-link { display: inline; width: auto; min-height: 0; margin: 0; padding: 0 2px; background: none; border: 0; box-shadow: none; color: var(--blue-hi); text-decoration: underline; font: inherit; }

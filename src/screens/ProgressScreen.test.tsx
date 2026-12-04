@@ -9,6 +9,7 @@ import { getActiveProfile, updateProfile } from '../db/profileRepo'
 import { toDateKey } from '../lib/dateKey'
 import { addDays } from '../lib/progress'
 import { addCardio, addSet } from '../db/workoutRepo'
+import { loadSampleData } from '../db/sampleData'
 import ProgressScreen from './ProgressScreen'
 
 async function setup(patch: Parameters<typeof updateProfile>[1] = {}) {
@@ -125,4 +126,19 @@ test('body segment links to body sizes and health', async () => {
   expect(props.onOpenBody).toHaveBeenCalled()
   expect(props.onOpenHealth).toHaveBeenCalled()
   expect(within(screen.getByRole('group', { name: 'Progress section' })).getByRole('button', { name: 'Body' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('shows a light sample data hint with a link to Settings only when sample rows exist', async () => {
+  const db = new GymDb(`t-${newId()}`)
+  const p = await getActiveProfile(db)
+  const onOpenSettings = vi.fn()
+  const { unmount } = render(<ProgressScreen db={db} profile={p} onBack={() => {}} onOpenSettings={onOpenSettings} />)
+  await screen.findByRole('heading', { name: 'Progress' })
+  expect(screen.queryByText(/Sample data is on/)).toBeNull()
+  unmount()
+  await loadSampleData(db, p.id, '2026-12-04')
+  render(<ProgressScreen db={db} profile={p} onBack={() => {}} onOpenSettings={onOpenSettings} />)
+  expect(await screen.findByText(/Sample data is on/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Manage in Settings' }))
+  expect(onOpenSettings).toHaveBeenCalled()
 })

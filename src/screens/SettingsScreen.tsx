@@ -4,6 +4,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { BackupError, exportAll, importAll, parseBackup } from '../db/backup'
 import type { GymDb } from '../db/db'
 import { updateProfile } from '../db/profileRepo'
+import { loadSampleData, removeSampleData } from '../db/sampleData'
 import type { HealthyRange, Profile } from '../db/types'
 import { toDateKey } from '../lib/dateKey'
 import { DEFAULT_RANGES, mergeRanges } from '../lib/ranges'
@@ -73,6 +74,8 @@ export default function SettingsScreen({
   const [message, setMessage] = useState('')
   const [pending, setPending] = useState<unknown>(null)
   const [hasPending, setHasPending] = useState(false)
+  const [sampleAsk, setSampleAsk] = useState<'load' | 'remove' | null>(null)
+  const [sampleMessage, setSampleMessage] = useState('')
 
   const heightShown = heightText ?? (profile.heightCm === undefined ? '' : String(cmToDisplay(profile.heightCm, lengthUnit)))
 
@@ -189,6 +192,24 @@ export default function SettingsScreen({
       onRestored()
     } catch (err) {
       setError(err instanceof BackupError ? err.message : 'Restore failed. Your existing data was not changed.')
+    }
+  }
+
+  const runSample = async () => {
+    const ask = sampleAsk
+    setSampleAsk(null)
+    setError('')
+    try {
+      if (ask === 'load') {
+        const n = await loadSampleData(db, profile.id, toDateKey(new Date()))
+        setSampleMessage(`Added ${n} sample entries`)
+      } else if (ask === 'remove') {
+        const n = await removeSampleData(db, profile.id)
+        setSampleMessage(`Removed ${n} sample entries`)
+      }
+    } catch {
+      setSampleMessage('')
+      setError('Could not change the sample data.')
     }
   }
 
@@ -336,6 +357,26 @@ export default function SettingsScreen({
           <input type="file" accept="application/json,.json" onChange={chooseFile} />
         </label>
       </div>
+      <h2>Sample data</h2>
+      <p className="muted">Practice entries to see how the charts look. Your own entries are never changed.</p>
+      <button type="button" onClick={() => setSampleAsk('load')}>
+        Load sample data
+      </button>{' '}
+      <button type="button" onClick={() => setSampleAsk('remove')}>
+        Remove sample data
+      </button>
+      {sampleMessage && <p role="status">{sampleMessage}</p>}
+      {sampleAsk && (
+        <ConfirmDialog
+          message={
+            sampleAsk === 'load'
+              ? 'Add about 3 months of practice entries? You can remove them any time from Settings.'
+              : 'Delete only the sample entries? Your own entries are not deleted.'
+          }
+          onConfirm={runSample}
+          onCancel={() => setSampleAsk(null)}
+        />
+      )}
       {hasPending && (
         <ConfirmDialog
           message="Replace all data on this phone with this backup? This cannot be undone."

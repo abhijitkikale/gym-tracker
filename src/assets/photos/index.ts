@@ -1,4 +1,6 @@
 import bgFloor from './bg-floor.webp'
+import bgPlates from './bg-plates.webp'
+import bgRack from './bg-rack.webp'
 import bannerCable from './banner-cable.webp'
 import bannerPlates from './banner-plates.webp'
 import bannerRack from './banner-rack.webp'
@@ -14,7 +16,7 @@ import pulldown from './tile-pulldown.webp'
 import ropes from './tile-ropes.webp'
 
 export const photos = {
-  bgFloor, bannerCable, bannerPlates, bannerRack,
+  bgFloor, bgPlates, bgRack, bannerCable, bannerPlates, bannerRack,
   abs, bands, bench, curl, dbpress, deadlift, kettlebell, legpress, pulldown, ropes,
 } as const
 

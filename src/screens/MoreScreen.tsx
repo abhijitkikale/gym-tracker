@@ -40,6 +40,7 @@ export default function MoreScreen({
         onOpenGym={onOpenGym}
         onOpenBody={() => setView('body')}
         onOpenHealth={onOpenHealth}
+        onOpenSettings={() => setView('settings')}
       />
     )
   if (view === 'body') return <BodyScreen db={db} profile={profile} onBack={back} />

@@ -18,6 +18,8 @@ interface Props {
   showDates?: boolean
 }
 
+const fmt = (v: number): string => String(Math.round(v * 10) / 10)
+
 /** Plain SVG line chart: red line, blue dot on the latest point. Points are in date order (oldest first). */
 export default function LineChart({ points, label = 'Trend chart', goal, showDates }: Props) {
   const n = points.length
@@ -43,6 +45,7 @@ export default function LineChart({ points, label = 'Trend chart', goal, showDat
         <g fill="var(--muted)" fontSize="9" aria-hidden="true">
           <text x={PAD} y={H + 10}>{points[0].date}</text>
           {n > 1 && <text x={W - PAD} y={H + 10} textAnchor="end">{points[n - 1].date}</text>}
+          {n > 1 && max !== min && <text x={W / 2} y={H + 10} textAnchor="middle">{`${fmt(Math.min(...points.map((p) => p.value)))} to ${fmt(Math.max(...points.map((p) => p.value)))}`}</text>}
         </g>
       )}
     </svg>
