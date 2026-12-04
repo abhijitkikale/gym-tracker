@@ -52,10 +52,18 @@ function setup(over: { requestError?: Error } = {}) {
   return { notify, write, dev, requestDevice }
 }
 
-const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms))
+// The fake GATT writes take a 1 ms timer each; with fake timers we advance the clock explicitly
+// instead of racing real timers, so the result does not depend on machine load.
+const wait = async (ms = 20) => {
+  await vi.advanceTimersByTimeAsync(ms)
+}
 const named = (name: string) => Object.assign(new Error(name), { name })
 
-afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 test('feature detection', () => {
   vi.stubGlobal('navigator', {})

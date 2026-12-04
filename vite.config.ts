@@ -3,10 +3,23 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+
+// Build only: the dev server injects inline styles and an HMR client that this policy would block.
+const cspPlugin = {
+  name: 'gym-csp',
+  apply: 'build' as const,
+  transformIndexHtml: (html: string) =>
+    html.replace('<head>', `<head>
+    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
+}
+
 export default defineConfig({
   base: './',
   plugins: [
     react(),
+    cspPlugin,
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png'],

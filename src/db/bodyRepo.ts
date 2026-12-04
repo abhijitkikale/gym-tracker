@@ -2,7 +2,7 @@ import type { ReadingKey } from '../lib/bodyParts'
 import { newId, type GymDb } from './db'
 import type { BodyReading } from './types'
 
-const maxFor = (part: string): number => (part === 'bodyFat' ? 100 : 1000)
+const maxFor = (part: string): number => (part === 'bodyFat' ? 100 : part === 'weight' || part === 'leanMass' ? 300 : 1000)
 
 function assertValue(part: string, value: number): void {
   if (!Number.isFinite(value) || value <= 0 || value > maxFor(part)) {
@@ -67,4 +67,29 @@ export async function setGoal(db: GymDb, profileId: string, part: ReadingKey, va
 export async function getGoal(db: GymDb, profileId: string, part: ReadingKey): Promise<number | null> {
   const g = await db.bodyGoals.get(`${profileId}:${part}`)
   return g ? g.value : null
+}
+
+/**
+ * Saves one reading for a day: updates that day's existing row (the latest one if several), otherwise
+ * adds a new row. Used by quick weight entry so a day never gets duplicate readings.
+ */
+export async function saveReadingForDate(
+  db: GymDb,
+  profileId: string,
+  part: ReadingKey,
+  date: string,
+  value: number,
+): Promise<BodyReading> {
+  assertValue(part, value)
+  return db.transaction('rw', db.bodyReadings, async () => {
+    const rows = await db.bodyReadings.where('[profileId+part]').equals([profileId, part]).filter((r) => r.date === date).toArray()
+    if (rows.length === 0) {
+      const r: BodyReading = { id: newId(), profileId, part, date, value }
+      await db.bodyReadings.add(r)
+      return r
+    }
+    const next = { ...rows[rows.length - 1], value }
+    await db.bodyReadings.put(next)
+    return next
+  })
 }

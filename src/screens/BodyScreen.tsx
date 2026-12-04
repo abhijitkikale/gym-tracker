@@ -3,7 +3,7 @@ import { photos } from '../assets/photos'
 import { useCallback, useEffect, useState } from 'react'
 import BodyFigure, { type FigureItem } from '../components/BodyFigure'
 import ScaleSheet from '../components/ScaleSheet'
-import { addReading, deleteReading, getGoal, listReadings, setGoal, updateReading } from '../db/bodyRepo'
+import { addReading, deleteReading, getGoal, listReadings, saveReadingForDate, setGoal, updateReading } from '../db/bodyRepo'
 import type { GymDb } from '../db/db'
 import type { BodyReading, Profile } from '../db/types'
 import { BODY_PARTS, type BodyPart, type ReadingKey } from '../lib/bodyParts'
@@ -331,7 +331,7 @@ export default function BodyScreen({ db, profile, onBack }: { db: GymDb; profile
           unit={profile.weightUnit}
           onClose={() => setWeighing(false)}
           onSave={async (kg) => {
-            await addReading(db, profile.id, 'weight', toDateKey(new Date()), kg)
+            await saveReadingForDate(db, profile.id, 'weight', toDateKey(new Date()), kg)
             setVersion((n) => n + 1)
           }}
         />

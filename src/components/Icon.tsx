@@ -15,6 +15,7 @@ export type IconName =
   | 'run'
   | 'chevron'
   | 'chart'
+  | 'scale'
 
 const PATHS: Record<IconName, string> = {
   flame: 'M12 22c4 0 7-2.8 7-7 0-3-1.8-5-3.2-6.6-.6 1.4-1.5 2-2.3 2 .5-3-.8-6.4-3.5-8.4C9.8 6.2 5 9.8 5 15c0 4.2 3 7 7 7z',
@@ -32,6 +33,7 @@ const PATHS: Record<IconName, string> = {
   run: 'M13 4.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zM4 22l4-7 3 2 2-6-3-2-3 3M13 11l3 4 4 1',
   chevron: 'M9 6l6 6-6 6',
   chart: 'M4 20V11M10 20V4M16 20v-7M21 20H3',
+  scale: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 10a4 4 0 0 1 8 0M12 10l2-2',
 }
 
 export default function Icon({ name, size = 20 }: { name: IconName; size?: number }) {

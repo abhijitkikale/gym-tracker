@@ -10,6 +10,9 @@ export function qnTime(now: Date = new Date()): number[] {
   return [ts & 255, (ts >> 8) & 255, (ts >> 16) & 255, (ts >>> 24) & 255]
 }
 
+export const MIN_KG = 2
+export const MAX_KG = 300
+
 export interface QnReading {
   kg: number
   stable: boolean
@@ -28,6 +31,7 @@ export class QnDecoder {
   private cfgSent = false
   private timeSent = 0
   private ackCount = 0
+  private initSent = 0
 
   constructor(private now: () => Date = () => new Date()) {}
 
@@ -64,6 +68,7 @@ export class QnDecoder {
       return none
     }
     if (op === 0x21) {
+      if (this.initSent++ >= 3) return none
       return {
         send: [
           withCs([0xa0, 0x0d, 0x04, 0xfe, 0, 0, 0, 0, 0, 0, 0, 0]),
@@ -76,10 +81,10 @@ export class QnDecoder {
       const es = b(4) <= 2 && this.scaleFactor === 10
       const raw = es ? be(5) : be(3)
       const stable = es ? b(4) === 2 || (P !== 0xff && b(4) === 1) : b(5) === 1
-      let kg = raw / this.scaleFactor
-      if (kg <= 5 || kg >= 250) kg = kg / 10
+      const kg = raw / this.scaleFactor
       const out: QnResult = { send: [] }
-      if (raw > 0) out.reading = { kg, stable }
+      // Implausible weights are dropped, never rescaled into a plausible-looking wrong value.
+      if (Number.isFinite(kg) && kg >= MIN_KG && kg <= MAX_KG) out.reading = { kg, stable }
       if (stable && P === 0xff && this.ackCount++ < 20) out.send.push(withCs([0x1f, 0x05, P, 0x10]))
       return out
     }

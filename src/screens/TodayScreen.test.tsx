@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
+import { addReading, listReadings, setGoal } from '../db/bodyRepo'
 import { addFood, getHabits, listFood } from '../db/dailyRepo'
 import { GymDb, newId } from '../db/db'
 import { getActiveProfile, updateProfile } from '../db/profileRepo'
@@ -224,5 +225,105 @@ describe('habit values are visible next to their controls', () => {
     await userEvent.type(screen.getByLabelText('Steps'), '4000')
     await userEvent.tab()
     await vi.waitFor(async () => expect((await getHabits(db, profile.id, today())).steps).toBe(4000))
+  })
+})
+
+describe('weight card', () => {
+  const daysAgo = (n: number) => {
+    const d = new Date()
+    d.setDate(d.getDate() - n)
+    return toDateKey(d)
+  }
+
+  test('empty state offers to add the first weight', async () => {
+    await setup()
+    const card = screen.getByRole('region', { name: 'Weight' })
+    expect(await within(card).findByText('No weight logged yet. Add your first weight.')).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Add weight' })).toBeInTheDocument()
+    expect(within(card).queryByRole('img')).toBeNull()
+  })
+
+  test('shows latest, changes, chart summary and range toggle', async () => {
+    const db = new GymDb(`t-${newId()}`)
+    const p0 = await getActiveProfile(db)
+    const profile = await updateProfile(db, { weightUnit: 'lb' })
+    await addReading(db, p0.id, 'weight', daysAgo(10), 82)
+    await addReading(db, p0.id, 'weight', daysAgo(3), 81)
+    await addReading(db, p0.id, 'weight', daysAgo(0), 80)
+    render(<TodayScreen db={db} profile={profile} onOpenGym={() => {}} engine={noMic} />)
+    const card = screen.getByRole('region', { name: 'Weight' })
+    expect(await within(card).findByText('176.4 lb')).toBeInTheDocument()
+    expect(within(card).getByText('Today')).toBeInTheDocument()
+    expect(within(card).getByLabelText('Previous: down 2.2 lb')).toHaveAttribute('data-tone', 'neutral')
+    expect(within(card).getByLabelText('7 days: down 4.4 lb')).toBeInTheDocument()
+    const chart = within(card).getByRole('img')
+    expect(chart).toHaveAttribute('aria-label', 'Weight chart, last 30 days. Latest 176.4 lb, today. Down 2.2 lb since the previous reading.')
+    expect(within(card).getByText(/Min 176.4 lb/)).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Update today' })).toBeInTheDocument()
+    await userEvent.click(within(card).getByRole('button', { name: '7 days' }))
+    expect(within(card).getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(card).getByRole('img')).toHaveAttribute('aria-label', expect.stringContaining('last 7 days'))
+  })
+
+  test('goal colours a change green when moving toward it', async () => {
+    const db = new GymDb(`t-${newId()}`)
+    const profile = await getActiveProfile(db)
+    await addReading(db, profile.id, 'weight', daysAgo(1), 81)
+    await addReading(db, profile.id, 'weight', daysAgo(0), 80)
+    await setGoal(db, profile.id, 'weight', 75)
+    render(<TodayScreen db={db} profile={profile} onOpenGym={() => {}} engine={noMic} />)
+    expect(await screen.findByLabelText('Previous: down 1 kg')).toHaveAttribute('data-tone', 'good')
+  })
+
+  test('add flow saves kg for today, then Update today edits instead of duplicating', async () => {
+    const { db, profile } = await setup({ goals: {} })
+    const card = screen.getByRole('region', { name: 'Weight' })
+    await userEvent.click(await within(card).findByRole('button', { name: 'Add weight' }))
+    await userEvent.type(within(card).getByLabelText('Weight (kg)'), 'abc')
+    await userEvent.click(within(card).getByRole('button', { name: 'Save weight' }))
+    expect(await within(card).findByRole('alert')).toHaveTextContent('Enter a valid weight.')
+    await userEvent.clear(within(card).getByLabelText('Weight (kg)'))
+    await userEvent.type(within(card).getByLabelText('Weight (kg)'), '80.46')
+    await userEvent.click(within(card).getByRole('button', { name: 'Save weight' }))
+    expect(await within(card).findByRole('button', { name: 'Update today' })).toBeInTheDocument()
+    let rows = await listReadings(db, profile.id, 'weight')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ date: today(), value: 80.46 })
+    // Opening and saving without changing the shown (rounded) value keeps the exact stored value.
+    await userEvent.click(within(card).getByRole('button', { name: 'Update today' }))
+    expect(within(card).getByLabelText('Weight (kg)')).toHaveValue('80.5')
+    await userEvent.click(within(card).getByRole('button', { name: 'Save today' }))
+    rows = await listReadings(db, profile.id, 'weight')
+    expect(rows[0].value).toBe(80.46)
+    // Changing it updates the same row.
+    await userEvent.click(within(card).getByRole('button', { name: 'Update today' }))
+    await userEvent.clear(within(card).getByLabelText('Weight (kg)'))
+    await userEvent.type(within(card).getByLabelText('Weight (kg)'), '79')
+    await userEvent.click(within(card).getByRole('button', { name: 'Save today' }))
+    expect(await within(card).findByText('79 kg')).toBeInTheDocument()
+    rows = await listReadings(db, profile.id, 'weight')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].value).toBe(79)
+  })
+
+  test('typed lb value is stored in kg', async () => {
+    const db = new GymDb(`t-${newId()}`)
+    await getActiveProfile(db)
+    const profile = await updateProfile(db, { weightUnit: 'lb' })
+    render(<TodayScreen db={db} profile={profile} onOpenGym={() => {}} engine={noMic} />)
+    const card = screen.getByRole('region', { name: 'Weight' })
+    await userEvent.click(await within(card).findByRole('button', { name: 'Add weight' }))
+    await userEvent.type(within(card).getByLabelText('Weight (lb)'), '176')
+    await userEvent.click(within(card).getByRole('button', { name: 'Save weight' }))
+    expect(await within(card).findByText('176 lb')).toBeInTheDocument()
+    const rows = await listReadings(db, profile.id, 'weight')
+    expect(rows[0].value).toBeCloseTo(79.832, 2)
+  })
+
+  test('Weigh with scale opens the scale sheet', async () => {
+    await setup()
+    const card = screen.getByRole('region', { name: 'Weight' })
+    await userEvent.click(within(card).getByRole('button', { name: 'Weigh with scale' }))
+    expect(await screen.findByRole('dialog', { name: 'Weigh with scale' })).toBeInTheDocument()
   })
 })

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { GymDb, newId } from './db'
-import { addReading, deleteReading, getGoal, latestReading, listReadings, setGoal, updateReading } from './bodyRepo'
+import { addReading, deleteReading, getGoal, latestReading, listReadings, saveReadingForDate, setGoal, updateReading } from './bodyRepo'
 
 const mk = () => new GymDb(`t-${newId()}`)
 
@@ -41,4 +41,23 @@ test('setGoal and clear', async () => {
   await setGoal(db, 'p', 'waist', null)
   expect(await getGoal(db, 'p', 'waist')).toBeNull()
   await expect(setGoal(db, 'p', 'waist', 0)).rejects.toThrow()
+})
+
+test('saveReadingForDate adds once, then updates that day instead of duplicating', async () => {
+  const db = mk()
+  const a = await saveReadingForDate(db, 'p', 'weight', '2026-05-10', 80)
+  const b = await saveReadingForDate(db, 'p', 'weight', '2026-05-10', 79.5)
+  await saveReadingForDate(db, 'p', 'weight', '2026-05-09', 81)
+  await saveReadingForDate(db, 'q', 'weight', '2026-05-10', 60)
+  expect(b.id).toBe(a.id)
+  const rows = await listReadings(db, 'p', 'weight')
+  expect(rows.map((r) => [r.date, r.value])).toEqual([['2026-05-09', 81], ['2026-05-10', 79.5]])
+  await expect(saveReadingForDate(db, 'p', 'weight', '2026-05-10', 0)).rejects.toThrow()
+})
+
+test('weight and lean mass are limited to 300 kg', async () => {
+  const db = mk()
+  await expect(addReading(db, 'p', 'weight', '2026-05-10', 300.1)).rejects.toThrow()
+  await expect(addReading(db, 'p', 'leanMass', '2026-05-10', 301)).rejects.toThrow()
+  await expect(addReading(db, 'p', 'weight', '2026-05-10', 300)).resolves.toBeTruthy()
 })

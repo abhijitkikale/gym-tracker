@@ -82,13 +82,23 @@ test('original layout: weight at bytes 3-4, factor 100, stable flag at byte 5', 
   expect(st.send).toEqual([]) // no ack unless protocol 0xff
 })
 
-test('kg sanity: out-of-range values are divided by 10', () => {
+test('kg sanity: readings outside 2-300 kg are rejected, not rescaled', () => {
   const d = ready()
-  // raw 852 /100 = 8.52 (in range) ; raw 85 /100 = 0.85 (<=5) -> 0.085
   expect(d.handle(dv([0x10, 0x0a, 0x05, 0x03, 0x54, 0x00])).reading?.kg).toBeCloseTo(8.52, 5)
-  expect(d.handle(dv([0x10, 0x0a, 0x05, 0x00, 0x55, 0x00])).reading?.kg).toBeCloseTo(0.085, 5)
-  // raw 30000 /100 = 300 (>=250) -> 30
-  expect(d.handle(dv([0x10, 0x0a, 0x05, 0x75, 0x30, 0x00])).reading?.kg).toBeCloseTo(30, 5)
+  // raw 1 (0.01 kg), raw 85 (0.85 kg), raw 0xFFFF (655.35 kg), raw 30100 (301 kg): no reading
+  expect(d.handle(dv([0x10, 0x0a, 0x05, 0x00, 0x01, 0x01])).reading).toBeUndefined()
+  expect(d.handle(dv([0x10, 0x0a, 0x05, 0x00, 0x55, 0x00])).reading).toBeUndefined()
+  expect(d.handle(dv([0x10, 0x0a, 0x05, 0xff, 0xff, 0x01])).reading).toBeUndefined()
+  expect(d.handle(dv([0x10, 0x0a, 0x05, 0x75, 0x94, 0x01])).reading).toBeUndefined()
+  // 260 kg and 300 kg are kept as they are
+  expect(d.handle(dv([0x10, 0x0a, 0x05, 0x65, 0x90, 0x00])).reading?.kg).toBeCloseTo(260, 5)
+  expect(d.handle(dv([0x10, 0x0a, 0x05, 0x75, 0x30, 0x00])).reading?.kg).toBeCloseTo(300, 5)
+})
+
+test('0x21 replies are capped at 3 per connection', () => {
+  const d = ready()
+  for (let i = 0; i < 3; i++) expect(d.handle(dv([0x21, 0x06, 0x05])).send.length).toBe(3)
+  expect(d.handle(dv([0x21, 0x06, 0x05])).send).toEqual([])
 })
 
 test('zero raw weight produces no reading', () => {

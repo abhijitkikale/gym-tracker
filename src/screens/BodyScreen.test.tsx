@@ -200,3 +200,34 @@ test('scale reading is saved as kg only after tapping Save', async () => {
   expect(await screen.findByRole('button', { name: 'Weight 187.8 lb' })).toBeInTheDocument()
   vi.unstubAllGlobals()
 })
+
+test("scale reading updates today's weight instead of adding a second one", async () => {
+  const notify = new EventTarget() as EventTarget & { value?: DataView; startNotifications: () => Promise<void> }
+  notify.startNotifications = async () => {}
+  const dev = Object.assign(new EventTarget(), {
+    gatt: {
+      connected: false,
+      connect: async () => ({
+        getPrimaryService: async () => ({ getCharacteristic: async (id: number) => (id === 0xfff1 ? notify : {}) }),
+      }),
+      disconnect: () => {},
+    },
+  })
+  vi.stubGlobal('navigator', { bluetooth: { requestDevice: async () => dev } })
+  const { db, profile, view } = await setup({ weightUnit: 'lb' })
+  await addReading(db, profile.id, 'weight', toDateKey(new Date()), 90)
+  render(view())
+  await userEvent.click(await screen.findByRole('button', { name: 'Weigh with scale' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Weigh with scale' })
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Connect to scale' }))
+  await within(sheet).findByText(/Step on the scale/)
+  notify.value = new DataView(new Uint8Array([0x10, 0x0a, 0x05, 0x21, 0x48, 0x01]).buffer)
+  notify.dispatchEvent(new Event('characteristicvaluechanged'))
+  expect((await listReadings(db, profile.id, 'weight'))[0].value).toBe(90)
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+  const rows = await listReadings(db, profile.id, 'weight')
+  expect(rows).toHaveLength(1) // still one reading for today
+  expect(rows[0].value).toBeCloseTo(85.2, 5)
+  expect(await screen.findByRole('button', { name: 'Weight 187.8 lb' })).toBeInTheDocument()
+  vi.unstubAllGlobals()
+})

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { QnReading } from '../lib/qnScale'
+import { MAX_KG, MIN_KG, type QnReading } from '../lib/qnScale'
 import { connectScale, isScaleSupported, type ConnectOptions, type ScaleSession } from '../lib/scaleConnection'
 import { kgToDisplay, type WeightUnit } from '../lib/units'
 
@@ -44,8 +44,17 @@ export default function ScaleSheet({ unit, onSave, onClose, connect = connectSca
         acceptAll,
         onReading: (r) => {
           if (!alive.current) return
+          const ok = Number.isFinite(r.kg) && r.kg >= MIN_KG && r.kg <= MAX_KG
+          if (!ok) {
+            setReading(null)
+            setStableKg(null)
+            setError('That reading looks wrong. Step off and on again.')
+            return
+          }
+          setError('')
           setReading(r)
           if (r.stable) setStableKg(r.kg)
+          else setStableKg(null)
         },
         onDisconnect: () => {
           if (alive.current) setPhase((p) => (p === 'waiting' ? 'idle' : p))

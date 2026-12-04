@@ -86,3 +86,17 @@ test('disconnects the scale on unmount', async () => {
   unmount()
   expect(h.disconnect).toHaveBeenCalledTimes(1)
 })
+
+test('an out-of-range reading shows a message and never enables Save', async () => {
+  supported()
+  const h = harness()
+  render(<ScaleSheet unit="kg" onSave={async () => {}} onClose={() => {}} connect={h.connect} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Connect to scale' }))
+  await screen.findByText(/Step on the scale/)
+  act(() => h.opts().onReading({ kg: 655, stable: true }))
+  expect(screen.getByRole('alert')).toHaveTextContent('That reading looks wrong. Step off and on again.')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  act(() => h.opts().onReading({ kg: 80, stable: true }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+})

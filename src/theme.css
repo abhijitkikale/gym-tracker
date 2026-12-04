@@ -332,9 +332,6 @@ em { color: var(--muted); font-style: normal; font-size: 0.875rem; }
 [data-testid='rest-left'] { font-size: 2.5rem; font-weight: 800; margin: 12px 0 0; font-variant-numeric: tabular-nums; }
 
 /* ---------- body figure ---------- */
-.body-figure { display: grid; grid-template-columns: minmax(0, 1fr) minmax(70px, 100px) minmax(0, 1fr); gap: 8px; align-items: center; margin: 8px 0 16px; }
-.body-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.body-svg { width: 100%; height: auto; }
 .body-chip, .body-vitals button {
   display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 1px;
   min-height: 44px;
@@ -552,16 +549,32 @@ button { transition: transform 0.06s, background 0.15s, border-color 0.15s; }
 .health-screen .sheet-list strong { font-variant-numeric: tabular-nums; }
 .line-chart { border-radius: var(--radius-sm); background: linear-gradient(180deg, #0c0c12, var(--field)); }
 
-/* Body figure */
-.body-figure { gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(72px, 96px) minmax(0, 1fr); }
-.body-svg { fill: #232331; stroke: #6a7fc0; stroke-width: 1.2; filter: drop-shadow(0 0 10px rgba(47, 107, 255, 0.55)); align-self: center; }
+/* Body figure: the photo is the hero, markers and chips ride on top in photo space */
+.figure-card { margin: 8px 0 16px; border-radius: var(--radius); overflow: hidden; background: #05060a; box-shadow: var(--shadow-card); border: 1px solid var(--border); }
+.figure-stage { position: relative; width: 100%; aspect-ratio: 768 / 1376; container-type: inline-size; }
+.figure-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.figure-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.55) 100%), linear-gradient(180deg, rgba(0, 0, 0, 0.25), transparent 18%, transparent 80%, rgba(0, 0, 0, 0.45)); }
+.figure-overlay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+.figure-mark { --mark: var(--blue-hi); }
+.figure-mark[data-status='within'] { --mark: var(--ok); }
+.figure-mark[data-status='outside'] { --mark: var(--warn); }
+.figure-leader { stroke: var(--mark); stroke-width: 1.6; stroke-opacity: 0.75; }
+.figure-halo { fill: var(--mark); fill-opacity: 0.28; }
+.figure-dot { fill: var(--mark); stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 5px var(--mark)); }
+.figure-card .body-chip {
+  position: absolute; z-index: 2; transform: translateY(-50%); min-height: 44px; box-sizing: border-box;
+  background: rgba(8, 8, 14, 0.66); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  border: 1.5px solid var(--blue-hi); border-radius: 10px; padding: 4px 6px; gap: 0; justify-content: center;
+}
+.figure-card .body-chip[data-status='within'] { border-color: var(--ok); }
+.figure-card .body-chip[data-status='outside'] { border-color: var(--warn); }
+.figure-card .chip-name { color: #fff; font-size: 0.6875rem; font-weight: 600; }
+.figure-card .chip-size { font-size: 0.8125rem; display: flex; gap: 4px; align-items: baseline; max-width: 100%; }
+.figure-card .chip-diff { color: #d4d4de; font-size: 0.6875rem; font-weight: 600; }
 .body-chip, .body-vitals button {
   background: linear-gradient(180deg, var(--card-3), var(--card)); border-width: 1px; border-left-width: 4px;
   border-radius: 12px; padding: 7px 9px;
 }
-.body-chip { border-color: var(--border-hi); border-left-color: var(--blue); }
-.body-chip[data-status='within'] { border-left-color: var(--ok); }
-.body-chip[data-status='outside'] { border-left-color: var(--warn); }
 .chip-name { font-size: 0.875rem; color: #c3c3d0; }
 .chip-size { font-size: 1rem; font-variant-numeric: tabular-nums; }
 .chip-diff { font-size: 0.75rem; color: var(--muted); }
@@ -731,3 +744,21 @@ body:has(.body-screen) .app-bg { --bg-img: url('./assets/photos/bg-plates.webp')
 .photo-link::after { position: relative; }
 
 .gym > p > button.text-link, button.text-link { display: inline; width: auto; min-height: 0; margin: 0; padding: 0 2px; background: none; border: 0; box-shadow: none; color: var(--blue-hi); text-decoration: underline; font: inherit; }
+
+/* ---------- weight card ---------- */
+.weight-latest { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 8px; }
+.weight-latest strong { font-size: 2rem; line-height: 1.1; }
+.weight-latest small { color: var(--muted); font-size: 0.875rem; }
+.weight-changes { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 8px; padding: 0; }
+.weight-change { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--border); }
+.weight-change span { color: var(--muted); font-size: 0.75rem; }
+.weight-change strong { font-size: 1rem; }
+.weight-change[data-tone='neutral'] strong { color: var(--blue-hi); }
+.weight-change[data-tone='good'] strong { color: #4cc38a; }
+.weight-change[data-tone='bad'] strong { color: var(--red-hi); }
+.weight-change[data-tone='flat'] strong, .weight-change[data-tone='none'] strong { color: var(--muted); }
+.weight-range { margin: 4px 0; }
+.weight-minmax { margin: 0 0 8px; font-size: 0.875rem; }
+.weight-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.weight-actions button { min-height: 44px; }
+.weight-form { display: grid; gap: 8px; margin-top: 8px; }

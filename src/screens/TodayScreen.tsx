@@ -3,6 +3,7 @@ import Logo from '../components/Logo'
 import { photoOfDay, PhotoSlice } from '../components/Photo'
 import Icon from '../components/Icon'
 import Ring from '../components/Ring'
+import WeightCard from '../components/WeightCard'
 import {
   addFood,
   deleteFood,
@@ -261,6 +262,8 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, en
       </section>
 
       <PhotoSlice src={photoOfDay(new Date())} className="daily-photo" />
+
+      <WeightCard db={db} profile={profile} dayKey={dayKey} />
 
       <section className="card" aria-label="Food">
         <h2><Icon name="utensils" size={18} /> Food</h2>
