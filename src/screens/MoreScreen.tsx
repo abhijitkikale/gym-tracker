@@ -1,0 +1,96 @@
+import { PhotoHead } from '../components/Photo'
+import { photos } from '../assets/photos'
+import Icon from '../components/Icon'
+import { useState } from 'react'
+import type { GymDb } from '../db/db'
+import type { Profile } from '../db/types'
+import BodyScreen from './BodyScreen'
+import ExerciseLibraryScreen from './ExerciseLibraryScreen'
+import ProgressScreen from './ProgressScreen'
+import SettingsScreen from './SettingsScreen'
+
+type View = 'menu' | 'progress' | 'body' | 'library' | 'settings'
+
+export default function MoreScreen({
+  db,
+  profile,
+  onOpenHealth,
+  onRestored,
+  onProfileChange,
+  onOpenGym,
+  initialView = 'menu',
+}: {
+  db: GymDb
+  profile: Profile
+  onOpenHealth: () => void
+  onRestored: () => void
+  onProfileChange?: (p: Profile) => void
+  /** Opens gym mode for a date (used by Progress). */
+  onOpenGym?: (date: string) => void
+  initialView?: View
+}) {
+  const [view, setView] = useState<View>(initialView)
+  const back = () => setView('menu')
+  if (view === 'progress')
+    return (
+      <ProgressScreen
+        db={db}
+        profile={profile}
+        onBack={back}
+        onOpenGym={onOpenGym}
+        onOpenBody={() => setView('body')}
+        onOpenHealth={onOpenHealth}
+      />
+    )
+  if (view === 'body') return <BodyScreen db={db} profile={profile} onBack={back} />
+  if (view === 'library') return <ExerciseLibraryScreen db={db} onBack={back} />
+  if (view === 'settings')
+    return <SettingsScreen db={db} profile={profile} onBack={back} onRestored={onRestored} onSaved={onProfileChange} />
+  return (
+    <section className="gym">
+      <PhotoHead src={photos.bannerPlates}>
+        <h1>More</h1>
+      </PhotoHead>
+      <ul className="sheet-list menu-list">
+        <li>
+          <button type="button" onClick={() => setView('progress')}>
+            <Icon name="chart" size={20} />
+            Progress
+          </button>
+        </li>
+        <li>
+          <button type="button" onClick={() => setView('body')}>
+            <Icon name="run" size={20} />
+            Body sizes
+          </button>
+        </li>
+        <li>
+          <button type="button" onClick={() => setView('library')}>
+            <Icon name="dumbbell" size={20} />
+            Exercise library
+          </button>
+        </li>
+        {profile.sex === 'female' && (
+          <li>
+            <button type="button" onClick={onOpenHealth}>
+              <Icon name="heart" size={20} />
+              Period calendar
+            </button>
+          </li>
+        )}
+        <li>
+          <button type="button" disabled>
+            <Icon name="bolt" size={20} />
+            Supplements <span className="muted">Later</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" onClick={() => setView('settings')}>
+            <Icon name="more" size={20} />
+            Settings
+          </button>
+        </li>
+      </ul>
+    </section>
+  )
+}

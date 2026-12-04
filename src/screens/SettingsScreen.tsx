@@ -1,0 +1,351 @@
+import { sentence } from '../lib/text'
+import { useEffect, useState } from 'react'
+import ConfirmDialog from '../components/ConfirmDialog'
+import { BackupError, exportAll, importAll, parseBackup } from '../db/backup'
+import type { GymDb } from '../db/db'
+import { updateProfile } from '../db/profileRepo'
+import type { HealthyRange, Profile } from '../db/types'
+import { toDateKey } from '../lib/dateKey'
+import { DEFAULT_RANGES, mergeRanges } from '../lib/ranges'
+import { cmToDisplay, displayToCm, type LengthUnit, type WeightUnit } from '../lib/units'
+import { parsePositive } from '../lib/validate'
+import { AUTO_VOICE, loadVoices, speak } from '../voice/speech'
+
+const GOALS = [
+  { key: 'kcal', label: 'Daily calories goal', max: 20000 },
+  { key: 'waterGlasses', label: 'Daily water glasses goal', max: 50 },
+  { key: 'sleepHours', label: 'Daily sleep hours goal', max: 24 },
+  { key: 'steps', label: 'Daily steps goal', max: 200000 },
+] as const
+
+const METRICS = Object.keys(DEFAULT_RANGES)
+const MAX_RANGE = 100000
+const str = (n?: number): string => (n === undefined ? '' : String(n))
+
+const MAX_BACKUP_BYTES = 50 * 1024 * 1024
+const readText = (file: File): Promise<string> =>
+  typeof file.text === 'function'
+    ? file.text()
+    : new Promise((resolve, reject) => {
+        const r = new FileReader()
+        r.onload = () => resolve(String(r.result))
+        r.onerror = () => reject(r.error)
+        r.readAsText(file)
+      })
+
+export default function SettingsScreen({
+  db,
+  profile,
+  onBack,
+  onRestored,
+  onSaved,
+}: {
+  db: GymDb
+  profile: Profile
+  onBack: () => void
+  onRestored: () => void
+  onSaved?: (p: Profile) => void
+}) {
+  const [sex, setSex] = useState(profile.sex)
+  const [lengthUnit, setLengthUnit] = useState<LengthUnit>(profile.lengthUnit)
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>(profile.weightUnit)
+  const [sugarUnit, setSugarUnit] = useState(profile.sugarUnit)
+  const [voiceLang, setVoiceLang] = useState(profile.voiceLang)
+  const [voiceName, setVoiceName] = useState(profile.voiceName ?? AUTO_VOICE)
+  const [voices, setVoices] = useState<{ name: string; lang: string }[]>([])
+  useEffect(() => {
+    let on = true
+    loadVoices().then((v) => on && setVoices(v.filter((x) => /^en/i.test(x.lang)))).catch(() => {})
+    return () => {
+      on = false
+    }
+  }, [])
+  const [heightText, setHeightText] = useState<string | null>(null)
+  const [tolerance, setTolerance] = useState(String(profile.toleranceCm))
+  const [goals, setGoals] = useState<Record<string, string>>(() =>
+    Object.fromEntries(GOALS.map((g) => [g.key, str(profile.goals[g.key])])),
+  )
+  const [ranges, setRanges] = useState<Record<string, { min: string; max: string }>>(() => {
+    const merged = mergeRanges(profile.ranges)
+    return Object.fromEntries(METRICS.map((m) => [m, { min: str(merged[m].min), max: str(merged[m].max) }]))
+  })
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [pending, setPending] = useState<unknown>(null)
+  const [hasPending, setHasPending] = useState(false)
+
+  const heightShown = heightText ?? (profile.heightCm === undefined ? '' : String(cmToDisplay(profile.heightCm, lengthUnit)))
+
+  const save = async () => {
+    setError('')
+    setMessage('')
+    let heightCm = profile.heightCm
+    if (heightText !== null) {
+      if (heightText.trim() === '') heightCm = undefined
+      else {
+        const v = parsePositive(heightText, 1000)
+        if (v === null) return setError('Enter a valid height.')
+        heightCm = displayToCm(v, lengthUnit)
+      }
+    }
+    const tol = parsePositive(tolerance, 1000)
+    if (tol === null) return setError('Goal tolerance must be a positive number.')
+    const nextGoals: Profile['goals'] = {}
+    for (const g of GOALS) {
+      const t = goals[g.key].trim()
+      if (t === '') continue
+      const v = parsePositive(t, g.max)
+      if (v === null) return setError(`${g.label} must be a positive number up to ${g.max}.`)
+      nextGoals[g.key] = v
+    }
+    const nextRanges: Record<string, HealthyRange> = {}
+    for (const m of METRICS) {
+      const def = DEFAULT_RANGES[m]
+      const parse = (t: string): number | undefined | null => (t.trim() === '' ? undefined : parsePositive(t, MAX_RANGE))
+      const min = parse(ranges[m].min)
+      const max = parse(ranges[m].max)
+      if (min === null || max === null) return setError(`Enter valid numbers for the ${m} range.`)
+      if (min !== undefined && max !== undefined && min > max) return setError(`The ${m} minimum is above its maximum.`)
+      if (min === def.min && max === def.max) continue
+      const r: HealthyRange = {}
+      if (min !== undefined) r.min = min
+      if (max !== undefined) r.max = max
+      if (def.maxExclusive) r.maxExclusive = true
+      nextRanges[m] = r
+    }
+    try {
+      const p = await updateProfile(db, {
+        sex,
+        heightCm,
+        lengthUnit,
+        weightUnit,
+        sugarUnit,
+        voiceLang: voiceLang.trim() || 'en-IN',
+        voiceName: voiceName === AUTO_VOICE ? undefined : voiceName,
+        toleranceCm: tol,
+        goals: nextGoals,
+        ranges: nextRanges,
+      })
+      onSaved?.(p)
+      setMessage('Saved.')
+    } catch {
+      setError('Could not save settings.')
+    }
+  }
+
+  const exportBackup = async () => {
+    setError('')
+    setMessage('')
+    try {
+      const file = await exportAll(db)
+      const blob = new Blob([JSON.stringify(file)], { type: 'application/json' })
+      const fileName = `gym-backup-${toDateKey(new Date())}.json`
+      const shareFile = new File([blob], fileName, { type: 'application/json' })
+      if (navigator.canShare?.({ files: [shareFile] }) && navigator.share) {
+        await navigator.share({ files: [shareFile], title: 'Gym backup' })
+      } else {
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = fileName
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        // Safari can cancel a download whose URL is revoked straight away.
+        setTimeout(() => URL.revokeObjectURL(url), 30_000)
+      }
+      const p = await updateProfile(db, { lastBackupAt: new Date().toISOString() })
+      onSaved?.(p)
+      setMessage('Backup exported.')
+    } catch {
+      setError('Could not export the backup.')
+    }
+  }
+
+  const chooseFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    setError('')
+    setMessage('')
+    if (!file) return
+    if (file.size > MAX_BACKUP_BYTES) {
+      setError('That file is too large to be a backup.')
+      return
+    }
+    try {
+      setPending(parseBackup(await readText(file)))
+      setHasPending(true)
+    } catch (err) {
+      setError(err instanceof BackupError ? err.message : 'Could not read that file.')
+    }
+  }
+
+  const confirmRestore = async () => {
+    const data = pending
+    setHasPending(false)
+    setPending(null)
+    try {
+      await importAll(db, data)
+      onRestored()
+    } catch (err) {
+      setError(err instanceof BackupError ? err.message : 'Restore failed. Your existing data was not changed.')
+    }
+  }
+
+  return (
+    <section className="gym">
+      <button type="button" onClick={onBack}>
+        Back
+      </button>
+      <h1>Settings</h1>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {message && <p role="status">{message}</p>}
+      <div>
+        <label>
+          Sex
+          <select value={sex} onChange={(e) => setSex(e.target.value as Profile['sex'])}>
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <label>
+          Height
+          <input inputMode="decimal" value={heightShown} onChange={(e) => setHeightText(e.target.value)} />
+        </label>{' '}
+        <span className="unit">{lengthUnit}</span>
+      </div>
+      <div>
+        <label>
+          Length unit
+          <select value={lengthUnit} onChange={(e) => setLengthUnit(e.target.value as LengthUnit)}>
+            <option value="cm">cm</option>
+            <option value="in">in</option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <label>
+          Weight unit
+          <select value={weightUnit} onChange={(e) => setWeightUnit(e.target.value as WeightUnit)}>
+            <option value="kg">kg</option>
+            <option value="lb">lb</option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <label>
+          Sugar unit
+          <select value={sugarUnit} onChange={(e) => setSugarUnit(e.target.value as Profile['sugarUnit'])}>
+            <option value="mgdl">mg/dL</option>
+            <option value="mmol">mmol/L</option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <label>
+          Voice language
+          <input value={voiceLang} onChange={(e) => setVoiceLang(e.target.value)} />
+        </label>
+      </div>
+      <div>
+        <label className="wide">
+          Counting voice
+          <select value={voiceName} onChange={(e) => setVoiceName(e.target.value)}>
+            <option value={AUTO_VOICE}>Auto (male)</option>
+            {voiceName !== AUTO_VOICE && !voices.some((x) => x.name === voiceName) && (
+              <option value={voiceName}>{voiceName}</option>
+            )}
+            {voices.map((x) => (
+              <option key={x.name} value={x.name}>
+                {x.name} ({x.lang})
+              </option>
+            ))}
+          </select>
+        </label>{' '}
+        <button type="button" onClick={() => speak('One, two, three', voiceLang, voiceName)}>
+          Test voice
+        </button>
+      </div>
+      <div>
+        <label>
+          Goal tolerance (cm)
+          <input inputMode="decimal" value={tolerance} onChange={(e) => setTolerance(e.target.value)} />
+        </label>
+      </div>
+      <h2>Daily goals</h2>
+      {GOALS.map((g) => (
+        <div key={g.key}>
+          <label>
+            {g.label}
+            <input
+              inputMode="decimal"
+              value={goals[g.key]}
+              onChange={(e) => setGoals({ ...goals, [g.key]: e.target.value })}
+            />
+          </label>
+        </div>
+      ))}
+      <h2>Healthy ranges</h2>
+      <p className="muted">Guide only. Sugar and cholesterol ranges are in mg/dL.</p>
+      {METRICS.map((m) => (
+        <div key={m} className="range-row">
+          <strong>{sentence(m)}</strong>{' '}
+          <input
+            aria-label={`${m} min`}
+            inputMode="decimal"
+            placeholder="Min"
+            value={ranges[m].min}
+            onChange={(e) => setRanges({ ...ranges, [m]: { ...ranges[m], min: e.target.value } })}
+          />{' '}
+          <input
+            aria-label={`${m} max`}
+            inputMode="decimal"
+            placeholder="Max"
+            value={ranges[m].max}
+            onChange={(e) => setRanges({ ...ranges, [m]: { ...ranges[m], max: e.target.value } })}
+          />{' '}
+          <button
+            type="button"
+            aria-label={`Reset ${m} to default`}
+            onClick={() =>
+              setRanges({ ...ranges, [m]: { min: str(DEFAULT_RANGES[m].min), max: str(DEFAULT_RANGES[m].max) } })
+            }
+          >
+            Reset
+          </button>
+        </div>
+      ))}
+      <p>
+        <button type="button" className="primary" onClick={save}>
+          Save settings
+        </button>
+      </p>
+      <h2>Backup</h2>
+      <button type="button" onClick={exportBackup}>
+        Export backup
+      </button>
+      <div>
+        <label>
+          Restore backup
+          <input type="file" accept="application/json,.json" onChange={chooseFile} />
+        </label>
+      </div>
+      {hasPending && (
+        <ConfirmDialog
+          message="Replace all data on this phone with this backup? This cannot be undone."
+          onConfirm={confirmRestore}
+          onCancel={() => {
+            setHasPending(false)
+            setPending(null)
+          }}
+        />
+      )}
+    </section>
+  )
+}

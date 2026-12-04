@@ -1,0 +1,506 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { GymDb } from '../db/db'
+import { listExercises } from '../db/exerciseRepo'
+import type { CardioEntry, Exercise, Profile, SetEntry } from '../db/types'
+import {
+  addCardio,
+  addSet,
+  deleteCardio,
+  deleteSet,
+  lastTime,
+  listCardio,
+  listSets,
+  updateSet,
+  type CardioFields,
+} from '../db/workoutRepo'
+import { PhotoSlice } from '../components/Photo'
+import { photos } from '../assets/photos'
+import RepCounterPanel from '../components/RepCounterPanel'
+import { GROUP_OPTIONS, type GroupFilter } from '../lib/groups'
+import { matchExercise } from '../lib/matchExercise'
+import { displayToKg, kgToDisplay } from '../lib/units'
+import { parsePositive } from '../lib/validate'
+import { keepAwake } from '../lib/wakeLock'
+import { parseSet } from '../voice/parseSet'
+import { createWebSpeechEngine, isInsecureOrigin, isMicBlocked, VOICE_BLOCKED_MESSAGE, type SpeechEngine } from '../voice/speech'
+
+const MAX_KG = 1000
+const MAX_REPS = 200
+const GROUP_KEY = 'gym.exerciseGroup'
+
+function loadGroup(): GroupFilter {
+  try {
+    const v = localStorage.getItem(GROUP_KEY)
+    return GROUP_OPTIONS.some((o) => o.value === v) ? (v as GroupFilter) : 'all'
+  } catch {
+    return 'all'
+  }
+}
+
+interface Props {
+  db: GymDb
+  profile: Profile
+  /** local YYYY-MM-DD */
+  date: string
+  onBack: () => void
+  /** Injectable for tests; defaults to the Web Speech engine. */
+  engine?: SpeechEngine
+}
+
+interface Pending {
+  weightKg: number
+  reps: number
+  /** spoken set number, if any */
+  setNo?: number
+}
+
+const CARDIO_FIELDS: { key: keyof CardioFields; label: string; max: number }[] = [
+  { key: 'minutes', label: 'Minutes', max: 1000 },
+  { key: 'km', label: 'Km', max: 1000 },
+  { key: 'kcal', label: 'Kcal', max: 20000 },
+  { key: 'speed', label: 'Speed', max: 200 },
+  { key: 'incline', label: 'Incline', max: 100 },
+  { key: 'bpm', label: 'Bpm', max: 300 },
+]
+
+/** Validates typed weight (display unit) and reps; returns values or an error message. */
+function validateSet(
+  weight: string,
+  reps: string,
+  profile: Profile,
+): { weightKg: number; reps: number } | { error: string } {
+  const unit = profile.weightUnit
+  const w = parsePositive(weight, kgToDisplay(MAX_KG, unit))
+  if (w === null) return { error: `Weight must be a number above 0 and at most ${kgToDisplay(MAX_KG, unit)} ${unit}.` }
+  const r = parsePositive(reps, MAX_REPS)
+  if (r === null || !Number.isInteger(r)) return { error: `Reps must be a whole number from 1 to ${MAX_REPS}.` }
+  const weightKg = displayToKg(w, unit)
+  if (!(weightKg > 0)) return { error: 'Weight is too small.' }
+  return { weightKg, reps: r }
+}
+
+export default function GymScreen({ db, profile, date, onBack, engine }: Props) {
+  const speech = useMemo(() => engine ?? createWebSpeechEngine(), [engine])
+  const micAvailable = speech.isAvailable()
+  const unit = profile.weightUnit
+
+  const [exercises, setExercises] = useState<Exercise[]>([])
+  const [exerciseId, setExerciseId] = useState('')
+  const [group, setGroup] = useState<GroupFilter>(loadGroup)
+  const [sets, setSets] = useState<SetEntry[]>([])
+  const [cardio, setCardio] = useState<CardioEntry[]>([])
+  const [last, setLast] = useState<SetEntry[] | null>(null)
+
+  const [weight, setWeight] = useState('')
+  const [reps, setReps] = useState('')
+  const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [choices, setChoices] = useState<Exercise[]>([])
+  const [edit, setEdit] = useState<{ id: string; weight: string; reps: string } | null>(null)
+  const [editError, setEditError] = useState('')
+  const [counterError, setCounterError] = useState('')
+  const busy = useRef(false)
+
+  const [cardioId, setCardioId] = useState('')
+  const [cardioVals, setCardioVals] = useState<Record<string, string>>({})
+  const [cardioError, setCardioError] = useState('')
+
+  const strength = useMemo(() => exercises.filter((e) => e.group !== 'cardio'), [exercises])
+  /** Picker list only: voice matching always searches all of `strength`. */
+  const shown = useMemo(() => (group === 'all' ? strength : strength.filter((e) => e.group === group)), [strength, group])
+  const cardioExercises = useMemo(() => exercises.filter((e) => e.group === 'cardio'), [exercises])
+  const nameOf = useCallback((id: string) => exercises.find((e) => e.id === id)?.name ?? id, [exercises])
+
+  const reload = useCallback(async () => {
+    const [s, c] = await Promise.all([listSets(db, profile.id, date), listCardio(db, profile.id, date)])
+    setSets(s)
+    setCardio(c)
+  }, [db, profile.id, date])
+
+  useEffect(() => {
+    let cancelled = false
+    listExercises(db).then((list) => {
+      if (!cancelled) setExercises(list)
+    })
+    reload().catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [db, reload])
+
+  useEffect(() => {
+    let cancelled = false
+    if (!exerciseId) {
+      setLast(null)
+      return
+    }
+    lastTime(db, profile.id, exerciseId, date).then((l) => {
+      if (!cancelled) setLast(l)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [db, profile.id, exerciseId, date])
+
+  useEffect(() => {
+    let released = false
+    let release: (() => void) | undefined
+    keepAwake().then((r) => {
+      if (released) r()
+      else release = r
+    })
+    return () => {
+      released = true
+      release?.()
+    }
+  }, [])
+
+  const changeGroup = (g: GroupFilter) => {
+    setGroup(g)
+    try {
+      localStorage.setItem(GROUP_KEY, g)
+    } catch {
+      /* storage unavailable: filter just is not remembered */
+    }
+    const current = exercises.find((e) => e.id === exerciseId)
+    if (current && g !== 'all' && current.group !== g) {
+      setExerciseId('')
+      setPending(null)
+    }
+  }
+
+  const selectExercise = (id: string) => {
+    const picked = exercises.find((e) => e.id === id)
+    if (picked && group !== 'all' && picked.group !== group) setGroup(picked.group)
+    setExerciseId(id)
+    setChoices([])
+    setPending(null)
+    setError('')
+    setInfo('')
+  }
+
+  const nextSetNo = sets.filter((s) => s.exerciseId === exerciseId).length + 1
+  const spoken = pending?.setNo
+  const shownSetNo = spoken !== undefined && spoken >= 1 && spoken <= nextSetNo ? spoken : nextSetNo
+
+  async function sayExercise() {
+    setInfo('')
+    try {
+      const text = await speech.listen(profile.voiceLang)
+      const m = matchExercise(text, strength)
+      if (!m) {
+        setInfo("Couldn't match that exercise. Pick one from the list.")
+        return
+      }
+      if (m.alternatives.length) {
+        setChoices([m.exercise, ...m.alternatives])
+        setInfo('Did you mean one of these?')
+      } else {
+        selectExercise(m.exercise.id)
+      }
+    } catch (err) {
+      setInfo(isMicBlocked(err) ? VOICE_BLOCKED_MESSAGE : "Couldn't hear anything. Pick an exercise from the list.")
+    }
+  }
+
+  async function saySet() {
+    setInfo('')
+    setError('')
+    try {
+      const text = await speech.listen(profile.voiceLang)
+      const parsed = parseSet(text, unit)
+      if (!parsed) {
+        setPending(null)
+        setWeight('')
+        setReps('')
+        setInfo("Couldn't understand that. Enter weight and reps below.")
+        return
+      }
+      setPending({ weightKg: parsed.weightKg, reps: parsed.reps, setNo: parsed.setNo })
+    } catch (err) {
+      setInfo(isMicBlocked(err) ? VOICE_BLOCKED_MESSAGE : "Couldn't hear anything. Enter weight and reps below.")
+    }
+  }
+
+  async function confirmPending() {
+    if (!pending || !exerciseId || busy.current) return
+    const p = pending
+    busy.current = true
+    setPending(null)
+    try {
+      await addSet(db, profile.id, date, exerciseId, p.weightKg, p.reps, p.setNo)
+      await reload()
+    } finally {
+      busy.current = false
+    }
+  }
+
+  function editPending() {
+    if (!pending) return
+    setWeight(String(kgToDisplay(pending.weightKg, unit)))
+    setReps(String(pending.reps))
+    setPending(null)
+  }
+
+  async function addTyped() {
+    if (busy.current) return
+    const v = validateSet(weight, reps, profile)
+    if ('error' in v) {
+      setError(v.error)
+      return
+    }
+    setError('')
+    busy.current = true
+    try {
+      await addSet(db, profile.id, date, exerciseId, v.weightKg, v.reps)
+      setWeight('')
+      setReps('')
+      await reload()
+    } finally {
+      busy.current = false
+    }
+  }
+
+  async function saveCountedSet(countedReps: number): Promise<boolean> {
+    if (busy.current) return false
+    if (!exerciseId) {
+      setCounterError('Choose an exercise before saving the set.')
+      return false
+    }
+    const w = parsePositive(weight, kgToDisplay(MAX_KG, unit))
+    const weightKg = w === null ? 0 : displayToKg(w, unit)
+    if (!(weightKg > 0)) {
+      setCounterError(`Enter a valid weight (above 0, at most ${kgToDisplay(MAX_KG, unit)} ${unit}) before saving the set.`)
+      return false
+    }
+    setCounterError('')
+    busy.current = true
+    try {
+      await addSet(db, profile.id, date, exerciseId, weightKg, countedReps)
+      await reload()
+      return true
+    } finally {
+      busy.current = false
+    }
+  }
+
+  async function saveEdit() {
+    if (!edit) return
+    const v = validateSet(edit.weight, edit.reps, profile)
+    if ('error' in v) {
+      setEditError(v.error)
+      return
+    }
+    const stored = sets.find((x) => x.id === edit.id)
+    const weightKg =
+      stored && edit.weight.trim() === String(kgToDisplay(stored.weightKg, unit)) ? stored.weightKg : v.weightKg
+    await updateSet(db, edit.id, { weightKg, reps: v.reps })
+    setEdit(null)
+    setEditError('')
+    await reload()
+  }
+
+  async function removeSet(id: string) {
+    await deleteSet(db, id)
+    await reload()
+  }
+
+  async function saveCardio() {
+    if (!cardioId) {
+      setCardioError('Choose a cardio exercise.')
+      return
+    }
+    const fields: Partial<CardioFields> = {}
+    for (const f of CARDIO_FIELDS) {
+      const raw = (cardioVals[f.key] ?? '').trim()
+      if (!raw) continue
+      const n = parsePositive(raw, f.max)
+      if (n === null) {
+        setCardioError(`${f.label} must be a number above 0 and at most ${f.max}.`)
+        return
+      }
+      fields[f.key] = n
+    }
+    if (!Object.keys(fields).length) {
+      setCardioError('Enter at least one value.')
+      return
+    }
+    setCardioError('')
+    await addCardio(db, profile.id, date, cardioId, fields)
+    setCardioVals({})
+    await reload()
+  }
+
+  async function removeCardio(id: string) {
+    await deleteCardio(db, id)
+    await reload()
+  }
+
+  const setsByExercise = useMemo(() => {
+    const groups = new Map<string, SetEntry[]>()
+    for (const s of sets) groups.set(s.exerciseId, [...(groups.get(s.exerciseId) ?? []), s])
+    return [...groups.entries()]
+  }, [sets])
+
+  return (
+    <section className="gym">
+      <button type="button" onClick={onBack}>Back</button>
+      <h1>{date}</h1>
+
+      <div className="card">
+        <label className="wide">
+          Muscle group
+          <select value={group} onChange={(e) => changeGroup(e.target.value as GroupFilter)}>
+            {GROUP_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="wide">
+          Exercise
+          <select value={exerciseId} onChange={(e) => selectExercise(e.target.value)}>
+            <option value="">Choose…</option>
+            {shown.map((e) => (
+              <option key={e.id} value={e.id}>{e.name}</option>
+            ))}
+          </select>
+        </label>
+        {group === 'cardio' && <p className="muted hint">Log cardio in the Cardio section below.</p>}
+        {micAvailable && (
+          <button type="button" onClick={sayExercise}>Say exercise</button>
+        )}
+        {(!micAvailable || isInsecureOrigin()) && <p className="muted hint">{VOICE_BLOCKED_MESSAGE}</p>}
+        {choices.length > 0 && (
+          <div className="chip-row">
+            {choices.map((c) => (
+              <button key={c.id} type="button" onClick={() => selectExercise(c.id)}>{c.name}</button>
+            ))}
+          </div>
+        )}
+        {info && <p className="muted">{info}</p>}
+      </div>
+
+      {!exerciseId && (
+        <PhotoSlice src={photos.bench} className="empty-photo" />
+      )}
+
+      {exerciseId && (
+        <div className="card">
+          <h2>{nameOf(exerciseId)}</h2>
+          <p className="muted">
+            {last
+              ? `Last time: ${last.map((s) => `${kgToDisplay(s.weightKg, unit)} ${unit} × ${s.reps}`).join(', ')}`
+              : 'Last time: no previous sets'}
+          </p>
+
+          {pending ? (
+            <div>
+              <p data-testid="pending">
+                {`${nameOf(exerciseId)}, set ${shownSetNo}: ${kgToDisplay(pending.weightKg, unit)} ${unit} × ${pending.reps} reps`}
+              </p>
+              <button type="button" className="primary" onClick={confirmPending}>Confirm</button>
+              <button type="button" onClick={editPending}>Edit</button>
+              <button type="button" onClick={() => setPending(null)}>Cancel</button>
+            </div>
+          ) : (
+            <div>
+              {micAvailable && <button type="button" onClick={saySet}>Speak set</button>}
+              <div>
+                <label>
+                  {`Weight (${unit})`}
+                  <input inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} />
+                </label>
+                <label>
+                  Reps
+                  <input inputMode="numeric" value={reps} onChange={(e) => setReps(e.target.value)} />
+                </label>
+                <button type="button" className="primary" onClick={addTyped}>Add set</button>
+              </div>
+              {error && <p role="alert" className="error">{error}</p>}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div data-testid="rep-counter-slot">
+        <RepCounterPanel onSaveSet={saveCountedSet} voiceName={profile.voiceName} voiceLang={profile.voiceLang} />
+        {counterError && <p role="alert" className="error">{counterError}</p>}
+      </div>
+
+      {setsByExercise.map(([id, list]) => (
+        <div key={id} className="card">
+          <h3>{nameOf(id)}</h3>
+          {list.map((s) =>
+            edit?.id === s.id ? (
+              <div key={s.id} data-testid={`set-row-${s.setNo}`}>
+                <label>
+                  {`Edit weight (${unit})`}
+                  <input value={edit.weight} onChange={(e) => setEdit({ ...edit, weight: e.target.value })} />
+                </label>
+                <label>
+                  Edit reps
+                  <input value={edit.reps} onChange={(e) => setEdit({ ...edit, reps: e.target.value })} />
+                </label>
+                <button type="button" className="primary" onClick={saveEdit}>Save</button>
+                <button type="button" onClick={() => { setEdit(null); setEditError('') }}>Cancel</button>
+                {editError && <p role="alert" className="error">{editError}</p>}
+              </div>
+            ) : (
+              <div key={s.id} data-testid={`set-row-${s.setNo}`} className="item-row">
+                {`Set ${s.setNo}: ${kgToDisplay(s.weightKg, unit)} ${unit} × ${s.reps}`}{' '}
+                <button
+                  type="button"
+                  aria-label={`Edit set ${s.setNo} of ${nameOf(id)}`}
+                  onClick={() => setEdit({ id: s.id, weight: String(kgToDisplay(s.weightKg, unit)), reps: String(s.reps) })}
+                >
+                  Edit
+                </button>
+                <button type="button" aria-label={`Delete set ${s.setNo} of ${nameOf(id)}`} onClick={() => removeSet(s.id)}>
+                  Delete
+                </button>
+              </div>
+            ),
+          )}
+        </div>
+      ))}
+
+      <div className="card">
+        <h2>Cardio</h2>
+        <label className="wide">
+          Cardio exercise
+          <select value={cardioId} onChange={(e) => setCardioId(e.target.value)}>
+            <option value="">Choose…</option>
+            {cardioExercises.map((e) => (
+              <option key={e.id} value={e.id}>{e.name}</option>
+            ))}
+          </select>
+        </label>
+        <div className="form-grid">
+          {CARDIO_FIELDS.map((f) => (
+            <label key={f.key}>
+              {f.label}
+              <input
+                inputMode="decimal"
+                value={cardioVals[f.key] ?? ''}
+                onChange={(e) => setCardioVals({ ...cardioVals, [f.key]: e.target.value })}
+              />
+            </label>
+          ))}
+        </div>
+        <button type="button" className="primary" onClick={saveCardio}>Add cardio</button>
+        {cardioError && <p role="alert" className="error">{cardioError}</p>}
+        {cardio.map((c) => (
+          <div key={c.id} data-testid={`cardio-row-${c.id}`} className="item-row">
+            {`${nameOf(c.exerciseId)}: ${CARDIO_FIELDS.filter((f) => c[f.key] !== undefined)
+              .map((f) => `${f.label.toLowerCase()} ${c[f.key]}`)
+              .join(', ')}`}{' '}
+            <button type="button" aria-label={`Delete cardio ${nameOf(c.exerciseId)}`} onClick={() => removeCardio(c.id)}>
+              Delete
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
