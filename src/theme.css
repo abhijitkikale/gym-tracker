@@ -260,6 +260,7 @@ em { color: var(--muted); font-style: normal; font-size: 0.875rem; }
 .backup-banner span { flex: 1 1 100px; line-height: 1.25; color: var(--muted); }
 .backup-banner button { min-height: 44px; padding: 0 12px; font-size: 0.875rem; white-space: nowrap; }
 .backup-banner button:first-of-type { background: var(--red); border-color: var(--red); color: #fff; }
+.backup-banner ~ .backup-banner { margin-top: 6px; }
 .backup-banner + .app-main { padding-top: 4px; }
 
 /* ---------- rings ---------- */
@@ -656,7 +657,7 @@ button { transition: transform 0.06s, background 0.15s, border-color 0.15s; }
 .splash-start {
   position: absolute;
   left: 50%;
-  bottom: calc(28px + env(safe-area-inset-bottom));
+  bottom: calc(32px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   padding: 12px 26px;
   border-radius: 999px;
@@ -762,3 +763,56 @@ body:has(.body-screen) .app-bg { --bg-img: url('./assets/photos/bg-plates.webp')
 .weight-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .weight-actions button { min-height: 44px; }
 .weight-form { display: grid; gap: 8px; margin-top: 8px; }
+
+/* ---------- about, splash note ---------- */
+.about ul { padding-left: 20px; margin: 0 0 12px; }
+.about li { margin: 0 0 10px; line-height: 1.4; }
+.about p { line-height: 1.45; }
+.splash-note {
+  position: absolute; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); margin: 0;
+  text-align: center; font-size: 0.75rem; line-height: 1.2; color: rgba(255, 255, 255, 0.75);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; pointer-events: none;
+}
+
+/* ---------- install card ---------- */
+.install-card { margin: 12px 0; padding: 12px 14px; }
+.install-card h2 { margin: 0 0 6px; }
+.install-card ol { margin: 0 0 8px; padding-left: 20px; line-height: 1.5; }
+.install-card p { margin: 6px 0; }
+.install-card button { min-height: 44px; margin-top: 4px; }
+
+/* ---------- walk tracker (pure black for OLED) ---------- */
+.walk-black {
+  position: fixed; inset: 0; z-index: 60; background: #000; color: #555;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+}
+.walk-timer { font-size: 4rem; font-weight: 300; font-variant-numeric: tabular-nums; color: #4a4a4a; }
+.walk-dist { font-size: 0.95rem; color: #3d3d3d; }
+.walk-note { font-size: 0.8rem; color: #4a4a4a; margin: 0; }
+.walk-actions { display: flex; gap: 16px; margin-top: 28px; }
+.walk-actions button {
+  min-height: 40px; padding: 0 18px; font-size: 0.8rem; background: #000; color: #4a4a4a;
+  border: 1px solid #2a2a2a; border-radius: 999px; box-shadow: none;
+}
+.walk-actions button:disabled { opacity: 0.5; }
+.walk-modes { display: flex; gap: 8px; margin: 8px 0; }
+.walk-summary p { margin: 6px 0; }
+.walk-route { width: 100%; max-width: 280px; height: auto; display: block; margin: 8px auto; background: rgba(255, 255, 255, 0.04); border-radius: 12px; }
+
+/* ---------- first-launch privacy screen ---------- */
+.privacy-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: var(--bg, #000);
+  overflow-y: auto;
+  display: flex;
+  justify-content: center;
+}
+.privacy-gate-body { width: 100%; max-width: 480px; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); }
+.privacy-gate-body .primary { width: 100%; margin-top: 12px; }
+
+/* ---------- voice help sheet ---------- */
+.voice-help p { grid-column: 1 / -1; font-size: 1rem; text-align: left; }
+.voice-help ul { grid-column: 1 / -1; text-align: left; margin: 0 0 8px; padding-left: 20px; }
+.voice-help .voice-heard, .voice-help .voice-status { font-weight: 700; }

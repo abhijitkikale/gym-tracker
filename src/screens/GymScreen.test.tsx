@@ -89,3 +89,63 @@ test('double-clicking Confirm saves the spoken set once', async () => {
   await screen.findByTestId('set-row-1')
   expect(await listSets(db, profile.id, DATE)).toHaveLength(1)
 })
+
+test('the voice sheet lists what to say, shows what was heard and cannot save anything unconfirmed', async () => {
+  const { db, profile } = await setup(engineSaying('sixty ten'))
+  await userEvent.click(screen.getByRole('button', { name: 'Speak set' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Voice help' })
+  expect(sheet).toHaveTextContent('"60 kilos 10 reps"')
+  expect(sheet).toHaveTextContent('20 kg for 12')
+  expect(sheet).toHaveTextContent('I heard: sixty ten')
+  expect(sheet).toHaveTextContent(/couldn't understand/i)
+  expect(await listSets(db, profile.id, DATE)).toHaveLength(0)
+  await userEvent.click(screen.getByRole('button', { name: 'Type instead' }))
+  expect(screen.queryByRole('dialog', { name: 'Voice help' })).toBeNull()
+})
+
+test('Try again listens again; a clear phrase closes the sheet and asks for confirmation', async () => {
+  const listen = vi.fn().mockResolvedValueOnce('sixty ten').mockResolvedValue('20 kg for 12')
+  await setup({ isAvailable: () => true, listen })
+  await userEvent.click(screen.getByRole('button', { name: 'Speak set' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  expect(await screen.findByTestId('pending')).toHaveTextContent('20 kg × 12 reps')
+  expect(screen.queryByRole('dialog', { name: 'Voice help' })).toBeNull()
+})
+
+test('a half-clear phrase prefills only the clear field', async () => {
+  await setup(engineSaying('sixty kilos'))
+  await userEvent.click(screen.getByRole('button', { name: 'Speak set' }))
+  await screen.findByText(/I heard: sixty kilos/)
+  await userEvent.click(screen.getByRole('button', { name: 'Type instead' }))
+  expect(screen.getByLabelText('Weight (kg)')).toHaveValue('60')
+  expect(screen.getByLabelText('Reps')).toHaveValue('')
+})
+
+test('the sheet shows a listening status and a failure when nothing is heard', async () => {
+  let reject: (e: Error) => void = () => {}
+  const listen = vi.fn(() => new Promise<string>((_, rj) => (reject = rj)))
+  await setup({ isAvailable: () => true, listen })
+  await userEvent.click(screen.getByRole('button', { name: 'Speak set' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Listening...')
+  reject(new Error('no-speech'))
+  expect(await screen.findByText(/couldn't hear anything/i)).toBeInTheDocument()
+})
+
+test('the exercise sheet gives examples and shows the heard text when no match', async () => {
+  await setup(engineSaying('zzzz qqqq'))
+  await userEvent.click(screen.getByRole('button', { name: 'Say exercise' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Voice help' })
+  expect(sheet).toHaveTextContent('"bench press"')
+  expect(sheet).toHaveTextContent('"lat pulldown"')
+  expect(sheet).toHaveTextContent('I heard: zzzz qqqq')
+})
+
+test('Walk or run opens the tracker callback', async () => {
+  const db = new GymDb(`t-${newId()}`)
+  await seedExercises(db)
+  const profile = await getActiveProfile(db)
+  const onOpenWalk = vi.fn()
+  render(<GymScreen db={db} profile={profile} date={DATE} onBack={() => {}} onOpenWalk={onOpenWalk} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Walk or run' }))
+  expect(onOpenWalk).toHaveBeenCalled()
+})

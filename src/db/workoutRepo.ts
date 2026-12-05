@@ -125,10 +125,12 @@ export async function addCardio(
   date: string,
   exerciseId: string,
   fields: Partial<CardioFields>,
+  route?: [number, number][],
 ): Promise<CardioEntry> {
   const clean = cleanCardio(fields)
   if (!Object.keys(clean).length) throw new Error('Enter at least one cardio value')
   const entry: CardioEntry = { id: newId(), profileId, date, exerciseId, ...clean }
+  if (route && route.length >= 2) entry.route = route
   await db.cardio.add(entry)
   return entry
 }

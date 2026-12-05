@@ -21,8 +21,10 @@ import { matchExercise } from '../lib/matchExercise'
 import { displayToKg, kgToDisplay } from '../lib/units'
 import { parsePositive } from '../lib/validate'
 import { keepAwake } from '../lib/wakeLock'
-import { parseSet } from '../voice/parseSet'
-import { createWebSpeechEngine, isInsecureOrigin, isMicBlocked, VOICE_BLOCKED_MESSAGE, type SpeechEngine } from '../voice/speech'
+import VoiceSheet from '../components/VoiceSheet'
+import { parseSet, parseSetHint } from '../voice/parseSet'
+import { createWebSpeechEngine, isInsecureOrigin, VOICE_BLOCKED_MESSAGE, type SpeechEngine } from '../voice/speech'
+import { useVoiceCapture } from '../voice/useVoiceCapture'
 
 const MAX_KG = 1000
 const MAX_REPS = 200
@@ -43,6 +45,8 @@ interface Props {
   /** local YYYY-MM-DD */
   date: string
   onBack: () => void
+  /** Opens the walk tracker; it returns here afterwards. */
+  onOpenWalk?: () => void
   /** Injectable for tests; defaults to the Web Speech engine. */
   engine?: SpeechEngine
 }
@@ -63,6 +67,18 @@ const CARDIO_FIELDS: { key: keyof CardioFields; label: string; max: number }[] =
   { key: 'bpm', label: 'Bpm', max: 300 },
 ]
 
+const SET_HELP = {
+  title: 'Say your set',
+  instructions:
+    'Say the weight and reps, for example: "60 kilos 10 reps" or "first set 60 kilos 10 reps" or "20 kg for 12". Say the number then kilos or kg or pounds, then the reps count then reps or times.',
+  examples: ['60 kilos 10 reps', 'first set 60 kilos 10 reps', '20 kg for 12'],
+}
+const EXERCISE_HELP = {
+  title: 'Say the exercise name',
+  instructions: 'Say the name of the exercise, for example:',
+  examples: ['bench press', 'lat pulldown'],
+}
+
 /** Validates typed weight (display unit) and reps; returns values or an error message. */
 function validateSet(
   weight: string,
@@ -79,10 +95,12 @@ function validateSet(
   return { weightKg, reps: r }
 }
 
-export default function GymScreen({ db, profile, date, onBack, engine }: Props) {
+export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engine }: Props) {
   const speech = useMemo(() => engine ?? createWebSpeechEngine(), [engine])
   const micAvailable = speech.isAvailable()
   const unit = profile.weightUnit
+  const voice = useVoiceCapture(speech, profile.voiceLang)
+  const [voiceKind, setVoiceKind] = useState<'set' | 'exercise'>('set')
 
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [exerciseId, setExerciseId] = useState('')
@@ -186,41 +204,37 @@ export default function GymScreen({ db, profile, date, onBack, engine }: Props) 
 
   async function sayExercise() {
     setInfo('')
-    try {
-      const text = await speech.listen(profile.voiceLang)
-      const m = matchExercise(text, strength)
-      if (!m) {
-        setInfo("Couldn't match that exercise. Pick one from the list.")
-        return
-      }
-      if (m.alternatives.length) {
-        setChoices([m.exercise, ...m.alternatives])
-        setInfo('Did you mean one of these?')
-      } else {
-        selectExercise(m.exercise.id)
-      }
-    } catch (err) {
-      setInfo(isMicBlocked(err) ? VOICE_BLOCKED_MESSAGE : "Couldn't hear anything. Pick an exercise from the list.")
+    setVoiceKind('exercise')
+    const text = await voice.listen()
+    if (text === null) return
+    const m = matchExercise(text, strength)
+    if (!m) return voice.reject(text, "I couldn't match that exercise. Try again, or pick one from the list.")
+    voice.close()
+    if (m.alternatives.length) {
+      setChoices([m.exercise, ...m.alternatives])
+      setInfo('Did you mean one of these?')
+    } else {
+      selectExercise(m.exercise.id)
     }
   }
 
   async function saySet() {
     setInfo('')
     setError('')
-    try {
-      const text = await speech.listen(profile.voiceLang)
-      const parsed = parseSet(text, unit)
-      if (!parsed) {
-        setPending(null)
-        setWeight('')
-        setReps('')
-        setInfo("Couldn't understand that. Enter weight and reps below.")
-        return
-      }
-      setPending({ weightKg: parsed.weightKg, reps: parsed.reps, setNo: parsed.setNo })
-    } catch (err) {
-      setInfo(isMicBlocked(err) ? VOICE_BLOCKED_MESSAGE : "Couldn't hear anything. Enter weight and reps below.")
+    setVoiceKind('set')
+    const text = await voice.listen()
+    if (text === null) return
+    const parsed = parseSet(text, unit)
+    if (!parsed) {
+      // Prefill only what was clear; the person completes the rest by typing.
+      const hint = parseSetHint(text, unit)
+      setPending(null)
+      setWeight(hint.weightKg ? String(kgToDisplay(hint.weightKg, unit)) : '')
+      setReps(hint.reps ? String(hint.reps) : '')
+      return voice.reject(text, "I couldn't understand that. Say the number then kilos, then the reps count then reps.")
     }
+    voice.close()
+    setPending({ weightKg: parsed.weightKg, reps: parsed.reps, setNo: parsed.setNo })
   }
 
   async function confirmPending() {
@@ -467,6 +481,9 @@ export default function GymScreen({ db, profile, date, onBack, engine }: Props) 
 
       <div className="card">
         <h2>Cardio</h2>
+        {onOpenWalk && (
+          <button type="button" onClick={onOpenWalk}>Walk or run</button>
+        )}
         <label className="wide">
           Cardio exercise
           <select value={cardioId} onChange={(e) => setCardioId(e.target.value)}>
@@ -501,6 +518,14 @@ export default function GymScreen({ db, profile, date, onBack, engine }: Props) 
           </div>
         ))}
       </div>
+      {voice.state && (
+        <VoiceSheet
+          {...(voiceKind === 'set' ? SET_HELP : EXERCISE_HELP)}
+          state={voice.state}
+          onTryAgain={voiceKind === 'set' ? saySet : sayExercise}
+          onTypeInstead={voice.close}
+        />
+      )}
     </section>
   )
 }

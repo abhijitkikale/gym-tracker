@@ -15,8 +15,8 @@ describe('STARTER_EXERCISES', () => {
     expect(STARTER_EXERCISES.filter((e) => e.group !== 'cardio')).toHaveLength(55)
   })
 
-  it('includes the four cardio starters', () => {
-    expect(inGroup('cardio').map((e) => e.name)).toEqual(['Treadmill', 'Cycling', 'Rowing', 'Stair climber'])
+  it('includes the cardio starters', () => {
+    expect(inGroup('cardio').map((e) => e.name)).toEqual(['Treadmill', 'Cycling', 'Rowing', 'Stair climber', 'Walking', 'Running'])
   })
 
   it('has unique ids, shared profile and custom false', () => {

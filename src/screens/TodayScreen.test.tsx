@@ -13,11 +13,11 @@ import TodayScreen from './TodayScreen'
 const today = () => toDateKey(new Date())
 const noMic: SpeechEngine = { isAvailable: () => false, listen: async () => '' }
 
-async function setup(opts: { goals?: object; engine?: SpeechEngine; onOpenGym?: (d: string) => void } = {}) {
+async function setup(opts: { goals?: object; engine?: SpeechEngine; onOpenGym?: (d: string) => void; onOpenWalk?: () => void } = {}) {
   const db = new GymDb(`t-${newId()}`)
   await getActiveProfile(db)
   const profile = opts.goals ? await updateProfile(db, { goals: opts.goals }) : await getActiveProfile(db)
-  render(<TodayScreen db={db} profile={profile} onOpenGym={opts.onOpenGym ?? (() => {})} engine={opts.engine ?? noMic} />)
+  render(<TodayScreen db={db} profile={profile} onOpenGym={opts.onOpenGym ?? (() => {})} onOpenWalk={opts.onOpenWalk} engine={opts.engine ?? noMic} />)
   await screen.findByRole('heading', { name: 'Today' })
   return { db, profile }
 }
@@ -326,4 +326,21 @@ describe('weight card', () => {
     await userEvent.click(within(card).getByRole('button', { name: 'Weigh with scale' }))
     expect(await screen.findByRole('dialog', { name: 'Weigh with scale' })).toBeInTheDocument()
   })
+})
+
+test('food voice sheet shows examples and what was heard when nothing usable', async () => {
+  const engine: SpeechEngine = { isAvailable: () => true, listen: vi.fn(async () => '   ') }
+  await setup({ engine })
+  await userEvent.click(screen.getByRole('button', { name: 'Speak food name' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Voice help' })
+  expect(sheet).toHaveTextContent('dal and rice')
+  await userEvent.click(screen.getByRole('button', { name: 'Type instead' }))
+  expect(screen.queryByRole('dialog', { name: 'Voice help' })).toBeNull()
+})
+
+test('Start a walk calls onOpenWalk when provided', async () => {
+  const onOpenWalk = vi.fn()
+  await setup({ onOpenWalk })
+  await userEvent.click(screen.getByRole('button', { name: 'Start a walk' }))
+  expect(onOpenWalk).toHaveBeenCalled()
 })

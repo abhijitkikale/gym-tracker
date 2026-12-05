@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import { PrivacyScreen, privacyAccepted } from './components/PrivacyNotice'
 import Splash from './components/Splash'
 import TabBar, { type TabId } from './components/TabBar'
 import { shouldRemindBackup } from './db/backup'
 import { openDb, type GymDb } from './db/db'
 import { seedExercises } from './db/exerciseRepo'
+import { applyUpdate, useUpdateAvailable } from './lib/updater'
 import { getActiveProfile } from './db/profileRepo'
 import type { Profile } from './db/types'
 import CalendarScreen from './screens/CalendarScreen'
@@ -11,18 +13,24 @@ import GymScreen from './screens/GymScreen'
 import HealthScreen from './screens/HealthScreen'
 import MoreScreen from './screens/MoreScreen'
 import TodayScreen from './screens/TodayScreen'
+import WalkScreen from './screens/WalkScreen'
 
-export default function App({ db: injected, splash = false }: { db?: GymDb; splash?: boolean } = {}) {
+export default function App({ db: injected, splash = false, privacy = false }: { db?: GymDb; splash?: boolean; privacy?: boolean } = {}) {
   // Held in memory only: a new page load shows the splash again; tab switches never do.
   const [splashUp, setSplashUp] = useState(splash)
+  // First-launch notice (also shown again when its version is raised); off by default for tests.
+  const [privacyUp, setPrivacyUp] = useState(() => privacy && !privacyAccepted())
   const [db] = useState<GymDb>(() => injected ?? openDb())
   const [profile, setProfile] = useState<Profile | null>(null)
   const [tab, setTab] = useState<TabId>('today')
   const [gymDate, setGymDate] = useState<string | null>(null)
+  const [walkOpen, setWalkOpen] = useState(false)
   const [moreKey, setMoreKey] = useState(0)
   const [moreView, setMoreView] = useState<'menu' | 'settings' | 'progress'>('menu')
   const [reloadKey, setReloadKey] = useState(0)
   const [reminderHidden, setReminderHidden] = useState(false)
+  const updateAvailable = useUpdateAvailable()
+  const [updateHidden, setUpdateHidden] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -65,6 +73,7 @@ export default function App({ db: injected, splash = false }: { db?: GymDb; spla
   }, [])
 
   const changeTab = (t: TabId) => {
+    setWalkOpen(false)
     setGymDate(null)
     setMoreKey((k) => k + 1)
     setMoreView('menu')
@@ -76,7 +85,7 @@ export default function App({ db: injected, splash = false }: { db?: GymDb; spla
   return (
     <>
       <div className="app-bg" data-bg={bgKind} aria-hidden="true" />
-      {!splashUp && profile && !reminderHidden && shouldRemindBackup(profile.lastBackupAt, new Date()) && (
+      {!splashUp && !privacyUp && profile && !reminderHidden && shouldRemindBackup(profile.lastBackupAt, new Date()) && (
         <div role="region" aria-label="Backup reminder" className="card backup-banner">
           <span>It has been a while since your last backup.</span>{' '}
           <button
@@ -95,17 +104,32 @@ export default function App({ db: injected, splash = false }: { db?: GymDb; spla
           </button>
         </div>
       )}
+      {!splashUp && !privacyUp && updateAvailable && !updateHidden && (
+        <div role="region" aria-label="Update available" className="card backup-banner">
+          <span>A new version is available.</span>{' '}
+          <button type="button" onClick={applyUpdate}>
+            Update now
+          </button>{' '}
+          <button type="button" onClick={() => setUpdateHidden(true)}>
+            Later
+          </button>
+        </div>
+      )}
       <main className="app-main" key={reloadKey}>
-        {tab === 'today' && profile && <TodayScreen db={db} profile={profile} onOpenGym={openGym} onOpenProgress={openProgress} />}
-        {tab === 'calendar' &&
+        {walkOpen && profile && <WalkScreen db={db} profile={profile} onBack={() => setWalkOpen(false)} />}
+        {!walkOpen && tab === 'today' && profile && (
+          <TodayScreen db={db} profile={profile} onOpenGym={openGym} onOpenProgress={openProgress} onOpenWalk={() => setWalkOpen(true)} />
+        )}
+        {!walkOpen &&
+          tab === 'calendar' &&
           profile &&
           (gymDate ? (
-            <GymScreen db={db} profile={profile} date={gymDate} onBack={() => setGymDate(null)} />
+            <GymScreen db={db} profile={profile} date={gymDate} onBack={() => setGymDate(null)} onOpenWalk={() => setWalkOpen(true)} />
           ) : (
             <CalendarScreen db={db} profileId={profile.id} onOpenDate={openGym} />
           ))}
-        {tab === 'health' && (profile ? <HealthScreen db={db} profile={profile} /> : <h1>Health</h1>)}
-        {tab === 'more' && profile && (
+        {!walkOpen && tab === 'health' && (profile ? <HealthScreen db={db} profile={profile} /> : <h1>Health</h1>)}
+        {!walkOpen && tab === 'more' && profile && (
           <MoreScreen
             key={moreKey}
             db={db}
@@ -119,6 +143,7 @@ export default function App({ db: injected, splash = false }: { db?: GymDb; spla
         )}
       </main>
       <TabBar active={tab} onChange={changeTab} />
+      {!splashUp && privacyUp && <PrivacyScreen onAccept={() => setPrivacyUp(false)} />}
       {splashUp && <Splash onEnter={() => setSplashUp(false)} />}
     </>
   )

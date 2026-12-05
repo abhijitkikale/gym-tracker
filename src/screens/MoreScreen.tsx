@@ -5,11 +5,15 @@ import { useState } from 'react'
 import type { GymDb } from '../db/db'
 import type { Profile } from '../db/types'
 import BodyScreen from './BodyScreen'
+import InstallCard from '../components/InstallCard'
+import AboutScreen from './AboutScreen'
 import ExerciseLibraryScreen from './ExerciseLibraryScreen'
 import ProgressScreen from './ProgressScreen'
+import WalkScreen from './WalkScreen'
+import PhotoLogScreen from './PhotoLogScreen'
 import SettingsScreen from './SettingsScreen'
 
-type View = 'menu' | 'progress' | 'body' | 'library' | 'settings'
+type View = 'menu' | 'progress' | 'body' | 'library' | 'settings' | 'about' | 'walk' | 'photos'
 
 export default function MoreScreen({
   db,
@@ -30,6 +34,7 @@ export default function MoreScreen({
   initialView?: View
 }) {
   const [view, setView] = useState<View>(initialView)
+  const [showInstall, setShowInstall] = useState(false)
   const back = () => setView('menu')
   if (view === 'progress')
     return (
@@ -45,8 +50,33 @@ export default function MoreScreen({
     )
   if (view === 'body') return <BodyScreen db={db} profile={profile} onBack={back} />
   if (view === 'library') return <ExerciseLibraryScreen db={db} onBack={back} />
+  if (view === 'photos') return <PhotoLogScreen db={db} profile={profile} onBack={back} />
+  if (view === 'walk') return <WalkScreen db={db} profile={profile} onBack={back} />
+  if (view === 'about')
+    return (
+      <AboutScreen
+        onBack={back}
+        extra={
+          <>
+            <button type="button" onClick={() => setShowInstall(true)}>
+              Install steps
+            </button>
+            {showInstall && <InstallCard force />}
+          </>
+        }
+      />
+    )
   if (view === 'settings')
-    return <SettingsScreen db={db} profile={profile} onBack={back} onRestored={onRestored} onSaved={onProfileChange} />
+    return (
+      <SettingsScreen
+        db={db}
+        profile={profile}
+        onBack={back}
+        onRestored={onRestored}
+        onSaved={onProfileChange}
+        onOpenAbout={() => setView('about')}
+      />
+    )
   return (
     <section className="gym">
       <PhotoHead src={photos.bannerPlates}>
@@ -71,6 +101,18 @@ export default function MoreScreen({
             Exercise library
           </button>
         </li>
+        <li>
+          <button type="button" onClick={() => setView('photos')}>
+            <Icon name="scale" size={20} />
+            Progress photo log
+          </button>
+        </li>
+        <li>
+          <button type="button" onClick={() => setView('walk')}>
+            <Icon name="steps" size={20} />
+            Walk tracker
+          </button>
+        </li>
         {profile.sex === 'female' && (
           <li>
             <button type="button" onClick={onOpenHealth}>
@@ -89,6 +131,12 @@ export default function MoreScreen({
           <button type="button" onClick={() => setView('settings')}>
             <Icon name="more" size={20} />
             Settings
+          </button>
+        </li>
+        <li>
+          <button type="button" onClick={() => setView('about')}>
+            <Icon name="heart" size={20} />
+            About and privacy
           </button>
         </li>
       </ul>

@@ -63,6 +63,8 @@ export interface CardioEntry {
   speed?: number
   incline?: number
   bpm?: number
+  /** Walk tracker route: at most 200 [lat, lon] points, 5 decimals. Stays on this phone. */
+  route?: [number, number][]
 }
 
 export interface FoodEntry {
@@ -121,6 +123,17 @@ export interface PeriodEntry {
   endDate?: string
 }
 
+/** A note about a progress photo. Only the file name is kept, never the photo or a link to it. */
+export interface PhotoNote {
+  id: string
+  profileId: string
+  date: string
+  pose: 'front' | 'side' | 'back' | 'other'
+  fileName: string
+  weightKg?: number
+  note?: string
+}
+
 /** Every table whose rows carry a `profileId` (all except `profiles`). */
 export const PROFILE_TABLES: string[] = [
   'exercises',
@@ -133,4 +146,5 @@ export const PROFILE_TABLES: string[] = [
   'bodyGoals',
   'healthReadings',
   'periods',
+  'photoNotes',
 ]

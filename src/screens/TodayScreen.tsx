@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import InstallCard from '../components/InstallCard'
 import Logo from '../components/Logo'
 import { photoOfDay, PhotoSlice } from '../components/Photo'
 import Icon from '../components/Icon'
@@ -21,7 +22,9 @@ import { daysWithWorkouts } from '../db/workoutRepo'
 import { toDateKey } from '../lib/dateKey'
 import { sentence } from '../lib/text'
 import { parsePositive } from '../lib/validate'
-import { createWebSpeechEngine, isInsecureOrigin, isMicBlocked, VOICE_BLOCKED_MESSAGE, type SpeechEngine } from '../voice/speech'
+import VoiceSheet from '../components/VoiceSheet'
+import { createWebSpeechEngine, isInsecureOrigin, VOICE_BLOCKED_MESSAGE, type SpeechEngine } from '../voice/speech'
+import { useVoiceCapture } from '../voice/useVoiceCapture'
 
 const MAX_KCAL = 10000
 const MAX_WATER = 30
@@ -35,6 +38,7 @@ interface Props {
   profile: Profile
   onOpenGym: (date: string) => void
   onOpenProgress?: () => void
+  onOpenWalk?: () => void
   /** Injectable for tests; defaults to the Web Speech engine. */
   engine?: SpeechEngine
 }
@@ -44,11 +48,12 @@ function parseKcal(input: string): number | null {
   return n !== null && Number.isInteger(n) ? n : null
 }
 
-export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, engine }: Props) {
+export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, onOpenWalk, engine }: Props) {
   /** The day currently loaded; actions always re-read the clock themselves. */
   const [dayKey, setDayKey] = useState(() => toDateKey(new Date()))
   const speech = useMemo(() => engine ?? createWebSpeechEngine(), [engine])
   const micAvailable = speech.isAvailable()
+  const voice = useVoiceCapture(speech, profile.voiceLang)
   const pid = profile.id
 
   const [foods, setFoods] = useState<FoodEntry[]>([])
@@ -159,12 +164,11 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, en
 
   const speakName = async () => {
     setFoodError(null)
-    try {
-      const text = await speech.listen(profile.voiceLang)
-      if (text.trim()) setName(text.trim())
-    } catch (err) {
-      setFoodError(isMicBlocked(err) ? VOICE_BLOCKED_MESSAGE : "Couldn't hear that. Type the name instead.")
-    }
+    const text = await voice.listen()
+    if (text === null) return
+    if (!text.trim()) return voice.reject(text, "I couldn't hear a name. Try again, or type instead.")
+    setName(text.trim())
+    voice.close()
   }
 
   const startEdit = (f: FoodEntry) => {
@@ -242,6 +246,7 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, en
         <Logo size={34} />
         <h1>Today</h1>
       </div>
+      <InstallCard />
 
       <section className="hero" aria-label="Summary">
         <Ring
@@ -442,6 +447,17 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, en
         )}
       </section>
 
+      {voice.state && (
+        <VoiceSheet
+          title="Say the food name"
+          instructions="Say the name of the food, for example:"
+          examples={['dal and rice', 'banana']}
+          state={voice.state}
+          onTryAgain={speakName}
+          onTypeInstead={voice.close}
+        />
+      )}
+
       <section className="card" aria-label="Workout">
         <h2><Icon name="dumbbell" size={18} /> Today&apos;s workout</h2>
         <p className={workedOut ? 'empty empty-ok' : 'empty'}>
@@ -456,6 +472,15 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, en
           </button>
         )}
       </section>
+
+      {onOpenWalk && (
+        <section className="card" aria-label="Walk tracker">
+          <h2><Icon name="steps" size={18} /> Walk tracker</h2>
+          <button type="button" onClick={onOpenWalk}>
+            Start a walk
+          </button>
+        </section>
+      )}
     </div>
   )
 }

@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
+import { PRIVACY_VERSION } from './components/PrivacyNotice'
 import { GymDb, newId } from './db/db'
 import { toDateKey } from './lib/dateKey'
 
@@ -44,4 +45,53 @@ test('Back up now opens Settings', async () => {
   render(<App db={new GymDb(`t-${newId()}`)} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Back up now' }))
   expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+})
+
+test('Start a walk on Today opens the tracker and Back returns to Today', async () => {
+  render(<App db={new GymDb(`t-${newId()}`)} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Start a walk' }))
+  expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(await screen.findByRole('button', { name: 'Start a walk' })).toBeInTheDocument()
+})
+
+test('Walk or run in gym mode opens the tracker and Back returns to gym mode', async () => {
+  render(<App db={new GymDb(`t-${newId()}`)} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Calendar' }))
+  await userEvent.click(await screen.findByTestId(`day-${toDateKey(new Date())}`))
+  await userEvent.click(await screen.findByRole('button', { name: 'Walk or run' }))
+  expect(await screen.findByRole('button', { name: 'Start' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(await screen.findByTestId('rep-counter-slot')).toBeInTheDocument()
+})
+
+describe('first-launch privacy screen', () => {
+  beforeEach(() => localStorage.clear())
+
+  test('shows after the splash, needs I understand, then is remembered', async () => {
+    const { unmount } = render(<App db={new GymDb(`t-${newId()}`)} splash privacy />)
+    expect(screen.queryByRole('dialog', { name: 'Your data stays on your phone' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Tap to start' }))
+    const gate = await screen.findByRole('dialog', { name: 'Your data stays on your phone' })
+    expect(within(gate).getByRole('heading', { name: 'Good to know' })).toBeInTheDocument()
+    expect(gate).toHaveTextContent('By continuing you agree to how this app works as described above.')
+    expect(localStorage.getItem('privacyAcceptedV1')).toBeNull()
+    await userEvent.click(within(gate).getByRole('button', { name: 'I understand' }))
+    expect(screen.queryByRole('dialog', { name: 'Your data stays on your phone' })).toBeNull()
+    expect(localStorage.getItem('privacyAcceptedV1')).toBe(String(PRIVACY_VERSION))
+    unmount()
+    render(<App db={new GymDb(`t-${newId()}`)} privacy />)
+    expect(screen.queryByRole('dialog', { name: 'Your data stays on your phone' })).toBeNull()
+  })
+
+  test('shows again when the stored version is older than the notice version', () => {
+    localStorage.setItem('privacyAcceptedV1', String(PRIVACY_VERSION - 1))
+    render(<App db={new GymDb(`t-${newId()}`)} privacy />)
+    expect(screen.getByRole('dialog', { name: 'Your data stays on your phone' })).toBeInTheDocument()
+  })
+
+  test('is skipped by default', () => {
+    render(<App db={new GymDb(`t-${newId()}`)} />)
+    expect(screen.queryByRole('dialog', { name: 'Your data stays on your phone' })).toBeNull()
+  })
 })

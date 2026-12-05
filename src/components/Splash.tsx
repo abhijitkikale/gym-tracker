@@ -77,6 +77,7 @@ export default function Splash({ onEnter }: { onEnter: () => void }) {
         <button type="button" className="splash-start" autoFocus onClick={enter}>
           Tap to start
         </button>
+        <p className="splash-note">Your data stays on this phone.</p>
       </div>
     </div>
   )

@@ -63,7 +63,7 @@ const NAMES: Record<MuscleGroup, string[]> = {
     'Walking lunges',
     'Bulgarian split squat',
   ],
-  cardio: ['Treadmill', 'Cycling', 'Rowing', 'Stair climber'],
+  cardio: ['Treadmill', 'Cycling', 'Rowing', 'Stair climber', 'Walking', 'Running'],
 }
 
 const slug = (s: string): string =>

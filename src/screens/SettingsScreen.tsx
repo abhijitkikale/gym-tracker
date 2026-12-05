@@ -40,12 +40,14 @@ export default function SettingsScreen({
   onBack,
   onRestored,
   onSaved,
+  onOpenAbout,
 }: {
   db: GymDb
   profile: Profile
   onBack: () => void
   onRestored: () => void
   onSaved?: (p: Profile) => void
+  onOpenAbout?: () => void
 }) {
   const [sex, setSex] = useState(profile.sex)
   const [lengthUnit, setLengthUnit] = useState<LengthUnit>(profile.lengthUnit)
@@ -366,6 +368,13 @@ export default function SettingsScreen({
         Remove sample data
       </button>
       {sampleMessage && <p role="status">{sampleMessage}</p>}
+      {onOpenAbout && (
+        <p>
+          <button type="button" onClick={onOpenAbout}>
+            About and privacy
+          </button>
+        </p>
+      )}
       {sampleAsk && (
         <ConfirmDialog
           message={
