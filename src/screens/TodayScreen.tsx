@@ -1,3 +1,4 @@
+import { loadActive } from '../lib/walkTracker'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import InstallCard from '../components/InstallCard'
 import Logo from '../components/Logo'
@@ -476,6 +477,14 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
       {onOpenWalk && (
         <section className="card" aria-label="Walk tracker">
           <h2><Icon name="steps" size={18} /> Walk tracker</h2>
+          {loadActive() && (
+            <p>
+              A walk is in progress. Continue or finish it.{' '}
+              <button type="button" className="primary" onClick={onOpenWalk}>
+                Open walk
+              </button>
+            </p>
+          )}
           <button type="button" onClick={onOpenWalk}>
             Start a walk
           </button>

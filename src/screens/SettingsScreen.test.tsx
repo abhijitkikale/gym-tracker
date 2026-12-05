@@ -138,3 +138,16 @@ test('sample data asks first, then reports added and removed counts', async () =
   expect(await screen.findByText(/^Removed \d+ sample entries$/)).toBeInTheDocument()
   expect(await db.food.count()).toBe(0)
 })
+
+test('walk alert and keep-running toggles: alerts default on, experiment default off, both saved', async () => {
+  const { db } = await setup()
+  expect(screen.getByRole('checkbox', { name: 'Walk alerts' })).toBeChecked()
+  const exp = screen.getByRole('checkbox', { name: /Keep walk running when screen is off \(experimental\)/ })
+  expect(exp).not.toBeChecked()
+  expect(screen.getByText('May use more battery and does not work on every phone.')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Walk alerts' }))
+  await userEvent.click(exp)
+  await userEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+  await waitFor(async () => expect((await stored(db)).walkAlerts).toBe(false))
+  expect((await stored(db)).walkKeepRunning).toBe(true)
+})

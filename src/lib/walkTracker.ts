@@ -96,3 +96,109 @@ export function routeToPolylines(segments: LatLon[][], w: number, h: number, pad
         .join(' '),
     )
 }
+
+// ---- Active walk persistence: survives a screen lock, a killed page or a reload ----
+
+export interface Gap {
+  from: number
+  to: number
+}
+
+export interface ActiveWalk extends Track {
+  startedAt: number
+  mode: 'Walking' | 'Running'
+  gaps: Gap[]
+  /** set while the page is hidden (screen off) */
+  hiddenAt: number | null
+  /** km the user typed in for the time the screen was off */
+  manualKm: number
+  /** last time anything was recorded; used as the start of a gap after a killed page */
+  updatedAt: number
+}
+
+export const ACTIVE_WALK_KEY = 'gym.activeWalk'
+export const MAX_PERSIST_POINTS = 1500
+export const MIN_GAP_MS = 5000
+
+export const newWalk = (mode: ActiveWalk['mode'], now: number): ActiveWalk => ({
+  ...emptyTrack(),
+  startedAt: now,
+  mode,
+  gaps: [],
+  hiddenAt: null,
+  manualKm: 0,
+  updatedAt: now,
+})
+
+export const walkAddFix = (w: ActiveWalk, fix: Fix, now: number): ActiveWalk => ({ ...w, ...addFix(w, fix), updatedAt: now })
+
+/** Screen went off: cut the line and remember when. */
+export const markHidden = (w: ActiveWalk, now: number): ActiveWalk => ({
+  ...w,
+  ...breakSegment(w),
+  hiddenAt: w.hiddenAt ?? now,
+  updatedAt: w.hiddenAt ?? now,
+})
+
+/** Back again (or reopened after a kill): cut the line (no jump distance) and record the gap. Tiny blips are ignored. */
+export function resumeWalk(w: ActiveWalk, now: number): { walk: ActiveWalk; gap: Gap | null } {
+  const from = w.hiddenAt ?? w.updatedAt
+  const base = { ...w, ...breakSegment(w), hiddenAt: null, updatedAt: now }
+  if (now - from < MIN_GAP_MS) return { walk: base, gap: null }
+  const gap = { from, to: now }
+  return { walk: { ...base, gaps: [...w.gaps, gap] }, gap }
+}
+
+export const addManualKm = (w: ActiveWalk, km: number): ActiveWalk =>
+  km > 0 && Number.isFinite(km) ? { ...w, manualKm: Math.round((w.manualKm + km) * 100) / 100 } : w
+
+export const gapTotals = (w: ActiveWalk) => ({ count: w.gaps.length, ms: w.gaps.reduce((s, g) => s + (g.to - g.from), 0) })
+
+/** Totals for the summary. The end is the given time (the last known activity when recovering a killed page). */
+export function finishWalk(w: ActiveWalk, endAt: number) {
+  const recordedKm = w.distanceM / 1000
+  return { ms: Math.max(0, endAt - w.startedAt), recordedKm, manualKm: w.manualKm, km: recordedKm + w.manualKm, gaps: gapTotals(w), segments: w.segments }
+}
+
+/** Halves each segment (keeping the last point) until the route fits the cap. */
+export function capRoute(segments: LatLon[][], max = MAX_PERSIST_POINTS): LatLon[][] {
+  let segs = segments
+  while (segs.reduce((n, s) => n + s.length, 0) > max) {
+    segs = segs.map((s) => (s.length < 3 ? s : s.filter((_, i) => i % 2 === 0 || i === s.length - 1)))
+    if (segs.every((s) => s.length < 3)) break
+  }
+  return segs
+}
+
+export function saveActive(w: ActiveWalk): void {
+  try {
+    localStorage.setItem(ACTIVE_WALK_KEY, JSON.stringify({ ...w, segments: capRoute(w.segments) }))
+  } catch {
+    // quota or private mode: keep tracking, just not persisted
+  }
+}
+
+export function clearActive(): void {
+  try {
+    localStorage.removeItem(ACTIVE_WALK_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+/** The persisted walk, or null if there is none or the stored data is unusable. */
+export function loadActive(): ActiveWalk | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_WALK_KEY)
+    if (!raw) return null
+    const w = JSON.parse(raw) as ActiveWalk
+    const ok =
+      w && Number.isFinite(w.startedAt) && Number.isFinite(w.updatedAt) && Number.isFinite(w.distanceM) &&
+      (w.mode === 'Walking' || w.mode === 'Running') && Array.isArray(w.segments) && Array.isArray(w.gaps) &&
+      w.segments.length > 0 && w.segments.every((s) => Array.isArray(s) && s.every((p) => Array.isArray(p) && p.length === 2))
+    if (!ok) return null
+    return { ...w, manualKm: Number.isFinite(w.manualKm) ? w.manualKm : 0, hiddenAt: Number.isFinite(w.hiddenAt) ? w.hiddenAt : null }
+  } catch {
+    return null
+  }
+}

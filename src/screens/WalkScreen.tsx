@@ -4,98 +4,82 @@ import type { GymDb } from '../db/db'
 import { SHARED_PROFILE_ID, type Profile } from '../db/types'
 import { addCardio } from '../db/workoutRepo'
 import { toDateKey } from '../lib/dateKey'
+import { alertPaused, alertResumed, startSilentLoop } from '../lib/walkAlerts'
 import { keepAwake } from '../lib/wakeLock'
 import {
-  addFix,
-  breakSegment,
-  emptyTrack,
+  addManualKm,
+  clearActive,
+  finishWalk,
   formatDuration,
   formatPace,
+  loadActive,
+  markHidden,
+  newWalk,
+  resumeWalk,
   routeToPolylines,
   sampleRoute,
-  type Track,
+  saveActive,
+  walkAddFix,
+  type ActiveWalk,
+  type Gap,
 } from '../lib/walkTracker'
 
-type Phase = 'idle' | 'tracking' | 'summary'
-type Mode = 'Walking' | 'Running'
+type Phase = 'idle' | 'recover' | 'tracking' | 'summary'
+type Mode = ActiveWalk['mode']
 
 const BLOCKED = 'Location is blocked. Allow location for this site in your browser settings.'
+const SAVE_EVERY_MS = 10000
 
-interface Summary {
-  ms: number
-  km: number
-  segments: Track['segments']
-}
+type Summary = ReturnType<typeof finishWalk>
+
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const mins = (ms: number) => `${Math.max(1, Math.round(ms / 60000))} min`
 
 export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile: Profile; onBack: () => void }) {
-  const [phase, setPhase] = useState<Phase>('idle')
-  const [mode, setMode] = useState<Mode>('Walking')
+  const [recovered] = useState(loadActive)
+  const [phase, setPhase] = useState<Phase>(recovered ? 'recover' : 'idle')
+  const [mode, setMode] = useState<Mode>(recovered?.mode ?? 'Walking')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [now, setNow] = useState(0)
   const [km, setKm] = useState(0)
+  const [manual, setManual] = useState(0)
+  const [gap, setGap] = useState<Gap | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [addText, setAddText] = useState('')
+  const [hint, setHint] = useState(true)
   const [summary, setSummary] = useState<Summary | null>(null)
-  const track = useRef<Track>(emptyTrack())
-  const startedAt = useRef(0)
+  const walk = useRef<ActiveWalk>(recovered ?? newWalk('Walking', 0))
   const watchId = useRef<number | null>(null)
   const release = useRef<(() => void) | null>(null)
   const hidden = useRef(false)
+  const stopLoop = useRef<(() => void) | null>(null)
+  const alerts = profile.walkAlerts !== false
 
-  const cleanup = () => {
+  const update = (w: ActiveWalk, persist = true) => {
+    walk.current = w
+    if (persist) saveActive(w)
+  }
+  const stopWatch = () => {
     if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current)
     watchId.current = null
+  }
+  const cleanup = () => {
+    stopWatch()
     release.current?.()
     release.current = null
+    stopLoop.current?.()
+    stopLoop.current = null
   }
   useEffect(() => cleanup, [])
 
-  // A locked screen or background tab stops location updates: break the line instead of joining the gap.
-  useEffect(() => {
-    if (phase !== 'tracking') return
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    const onVis = () => {
-      if (document.visibilityState === 'hidden') {
-        hidden.current = true
-        track.current = breakSegment(track.current)
-      } else if (hidden.current) {
-        hidden.current = false
-        setNotice('Tracking was paused while the screen was off')
-        void keepAwake().then((r) => {
-          release.current?.()
-          release.current = r
-        })
-      }
-    }
-    document.addEventListener('visibilitychange', onVis)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', onVis)
-    }
-  }, [phase])
-
-  const start = async () => {
-    setError('')
-    setNotice('')
-    if (typeof window !== 'undefined' && window.isSecureContext === false) {
-      return setError('Location only works on a secure page. Open the app from its https link, or from localhost, and try again.')
-    }
-    if (!navigator.geolocation) return setError('Location is not available on this device.')
-    track.current = emptyTrack()
-    hidden.current = false
-    startedAt.current = Date.now()
-    setNow(startedAt.current)
-    setKm(0)
-    setPhase('tracking')
-    release.current = await keepAwake()
+  const watch = () => {
+    stopWatch()
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
         if (hidden.current) return
-        track.current = addFix(track.current, {
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-        })
-        setKm(track.current.distanceM / 1000)
+        update(walkAddFix(walk.current, { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy: pos.coords.accuracy }, Date.now()))
+        setKm(walk.current.distanceM / 1000)
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
@@ -107,11 +91,111 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
       { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 },
     )
   }
+  const hold = () =>
+    void keepAwake().then((r) => {
+      release.current?.()
+      release.current = r
+    })
 
-  const stop = () => {
+  // A locked screen stops location updates and releases the wake lock: remember the gap, then pick the walk back up.
+  useEffect(() => {
+    if (phase !== 'tracking') return
+    let lastSave = Date.now()
+    const timer = setInterval(() => {
+      const t = Date.now()
+      setNow(t)
+      if (!hidden.current && t - lastSave >= SAVE_EVERY_MS) {
+        lastSave = t
+        update({ ...walk.current, updatedAt: t })
+      }
+    }, 1000)
+    const onHide = () => {
+      if (hidden.current) return
+      hidden.current = true
+      update(markHidden(walk.current, Date.now()))
+      if (alerts) alertPaused(profile.voiceLang, profile.voiceName)
+    }
+    const onVis = () => {
+      const t = Date.now()
+      if (document.visibilityState === 'hidden') {
+        onHide()
+      } else if (hidden.current) {
+        hidden.current = false
+        const r = resumeWalk(walk.current, t)
+        update(r.walk)
+        setNow(t)
+        if (r.gap) {
+          setGap(r.gap)
+          if (alerts) alertResumed(r.gap.to - r.gap.from, profile.voiceLang, profile.voiceName)
+        }
+        hold()
+        watch()
+      }
+    }
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('pagehide', onHide)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVis)
+      window.removeEventListener('pagehide', onHide)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase])
+
+  const track = async (w: ActiveWalk, g: Gap | null) => {
+    update(w)
+    hidden.current = false
+    setGap(g)
+    setAdding(false)
+    setAddText('')
+    setHint(true)
+    setNow(Date.now())
+    setKm(w.distanceM / 1000)
+    setManual(w.manualKm)
+    setMode(w.mode)
+    setPhase('tracking')
+    release.current = await keepAwake()
+    if (profile.walkKeepRunning) stopLoop.current = startSilentLoop()
+    watch()
+  }
+
+  const start = async () => {
+    setError('')
+    setNotice('')
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      return setError('Location only works on a secure page. Open the app from its https link, or from localhost, and try again.')
+    }
+    if (!navigator.geolocation) return setError('Location is not available on this device.')
+    await track(newWalk(mode, Date.now()), null)
+  }
+
+  const continueWalk = async () => {
+    if (!navigator.geolocation) return setError('Location is not available on this device.')
+    const r = resumeWalk(walk.current, Date.now())
+    await track(r.walk, r.gap)
+  }
+
+  const finish = (endAt: number) => {
     cleanup()
-    setSummary({ ms: Date.now() - startedAt.current, km: track.current.distanceM / 1000, segments: track.current.segments })
+    setGap(null)
+    setSummary(finishWalk(walk.current, endAt))
     setPhase('summary')
+  }
+
+  const addDistance = () => {
+    const v = parseFloat(addText.replace(',', '.'))
+    if (v > 0) {
+      update(addManualKm(walk.current, v))
+      setManual(walk.current.manualKm)
+    }
+    setAdding(false)
+    setAddText('')
+  }
+
+  const discard = () => {
+    clearActive()
+    setSummary(null)
+    setPhase('idle')
   }
 
   const save = async () => {
@@ -130,6 +214,7 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
         { minutes: Math.max(0.1, Math.round(summary.ms / 6000) / 10), ...(km2 > 0 ? { km: km2 } : {}) },
         sampleRoute(summary.segments),
       )
+      clearActive()
       setSummary(null)
       setNotice(`Saved to today's cardio as ${mode.toLowerCase()}.`)
       setPhase('idle')
@@ -138,21 +223,84 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
     }
   }
 
+  if (phase === 'recover') {
+    const last = walk.current.hiddenAt ?? walk.current.updatedAt
+    return (
+      <section className="gym">
+        <h1>Walk in progress</h1>
+        <div className="card">
+          <p>
+            A {walk.current.mode === 'Walking' ? 'walk' : 'run'} started at {clock(walk.current.startedAt)} was not finished. Last recorded at {clock(last)},{' '}
+            {(walk.current.distanceM / 1000).toFixed(2)} km so far.
+          </p>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <button type="button" className="primary" onClick={() => void continueWalk()}>
+            Continue walk
+          </button>{' '}
+          <button type="button" onClick={() => finish(last)}>
+            Finish and save
+          </button>{' '}
+          <button type="button" onClick={discard}>
+            Discard
+          </button>
+        </div>
+      </section>
+    )
+  }
+
   if (phase === 'tracking') {
     return (
       <div className="walk-black" data-testid="walk-black">
         <div className="walk-timer" aria-label="Elapsed time">
-          {formatDuration(now - startedAt.current)}
+          {formatDuration(now - walk.current.startedAt)}
         </div>
         <div className="walk-dist" aria-label="Distance">
           {km.toFixed(2)} km
         </div>
+        {manual > 0 && <p className="walk-note">+ {manual.toFixed(2)} km added by you</p>}
+        {gap && (
+          <div className="walk-note" role="status">
+            <p>
+              Screen was off from {clock(gap.from)} to {clock(gap.to)} ({mins(gap.to - gap.from)}). That part is not in the route.
+            </p>
+            {adding ? (
+              <p>
+                <input type="text" inputMode="decimal" aria-label="Missed distance in km" placeholder="km" value={addText} onChange={(e) => setAddText(e.target.value)} />{' '}
+                <button type="button" onClick={addDistance}>
+                  Add
+                </button>
+              </p>
+            ) : (
+              <button type="button" onClick={() => setAdding(true)}>
+                Add distance for that time
+              </button>
+            )}{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setGap(null)
+                setAdding(false)
+              }}
+            >
+              Keep going
+            </button>
+          </div>
+        )}
         {notice && <p className="walk-note">{notice}</p>}
+        {hint && !gap && (
+          <p className="walk-note" style={{ opacity: 0.5 }}>
+            Keep the screen on. If the phone locks, tracking pauses until you unlock it.
+          </p>
+        )}
         <div className="walk-actions">
           <button type="button" disabled>
             Start
           </button>
-          <button type="button" onClick={stop}>
+          <button type="button" onClick={() => finish(Date.now())}>
             Stop
           </button>
         </div>
@@ -170,8 +318,18 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
             <strong>Duration</strong> {formatDuration(summary.ms)}
           </p>
           <p>
-            <strong>Distance</strong> {summary.km.toFixed(2)} km
+            <strong>Distance recorded</strong> {summary.recordedKm.toFixed(2)} km
           </p>
+          {summary.manualKm > 0 && (
+            <p>
+              <strong>Added by you</strong> {summary.manualKm.toFixed(2)} km
+            </p>
+          )}
+          {summary.gaps.count > 0 && (
+            <p>
+              <strong>Gaps</strong> {summary.gaps.count} (total time off {Math.round(summary.gaps.ms / 60000)} min)
+            </p>
+          )}
           <p>
             <strong>Average pace</strong> {formatPace(summary.ms, summary.km)}
           </p>
@@ -192,10 +350,7 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
           </button>{' '}
           <button
             type="button"
-            onClick={() => {
-              setSummary(null)
-              setPhase('idle')
-            }}
+            onClick={discard}
           >
             Discard
           </button>

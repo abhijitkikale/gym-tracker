@@ -55,6 +55,8 @@ export default function SettingsScreen({
   const [sugarUnit, setSugarUnit] = useState(profile.sugarUnit)
   const [voiceLang, setVoiceLang] = useState(profile.voiceLang)
   const [voiceName, setVoiceName] = useState(profile.voiceName ?? AUTO_VOICE)
+  const [walkAlerts, setWalkAlerts] = useState(profile.walkAlerts !== false)
+  const [walkKeepRunning, setWalkKeepRunning] = useState(profile.walkKeepRunning === true)
   const [voices, setVoices] = useState<{ name: string; lang: string }[]>([])
   useEffect(() => {
     let on = true
@@ -127,6 +129,8 @@ export default function SettingsScreen({
         sugarUnit,
         voiceLang: voiceLang.trim() || 'en-IN',
         voiceName: voiceName === AUTO_VOICE ? undefined : voiceName,
+        walkAlerts,
+        walkKeepRunning,
         toleranceCm: tol,
         goals: nextGoals,
         ranges: nextRanges,
@@ -294,6 +298,18 @@ export default function SettingsScreen({
         <button type="button" onClick={() => speak('One, two, three', voiceLang, voiceName)}>
           Test voice
         </button>
+      </div>
+      <div>
+        <label>
+          <input type="checkbox" checked={walkAlerts} onChange={(e) => setWalkAlerts(e.target.checked)} /> Walk alerts
+        </label>
+        <p className="muted">Speak and beep when a walk pauses because the screen locked, and when it resumes.</p>
+      </div>
+      <div>
+        <label>
+          <input type="checkbox" checked={walkKeepRunning} onChange={(e) => setWalkKeepRunning(e.target.checked)} /> Keep walk running when screen is off (experimental)
+        </label>
+        <p className="muted">May use more battery and does not work on every phone.</p>
       </div>
       <div>
         <label>

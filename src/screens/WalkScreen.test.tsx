@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { GymDb, newId } from '../db/db'
@@ -8,6 +8,8 @@ import { seedExercises } from '../db/exerciseRepo'
 import { getActiveProfile } from '../db/profileRepo'
 import { toDateKey } from '../lib/dateKey'
 import WalkScreen from './WalkScreen'
+
+beforeEach(() => localStorage.clear())
 
 async function setup() {
   const db = new GymDb(`t-${newId()}`)
@@ -70,18 +72,48 @@ test('permission denied shows the blocked message and returns to idle', async ()
   expect(await screen.findByRole('alert')).toHaveTextContent('Location is blocked. Allow location for this site in your browser settings.')
 })
 
-test('returning after the screen was off shows the note', async () => {
+test('returning after the screen was off shows the gap banner and keeps counting', async () => {
   fakeGeo()
   await setup()
   await userEvent.click(screen.getByRole('button', { name: 'Start' }))
   await screen.findByTestId('walk-black')
+  expect(screen.getByText(/Keep the screen on. If the phone locks/)).toBeInTheDocument()
+  expect(localStorage.getItem('gym.activeWalk')).not.toBeNull()
   const vis = vi.spyOn(document, 'visibilityState', 'get')
+  vi.useFakeTimers({ toFake: ['Date'] })
   vis.mockReturnValue('hidden')
   act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  vi.advanceTimersByTime(5 * 60 * 1000)
   vis.mockReturnValue('visible')
   act(() => void document.dispatchEvent(new Event('visibilitychange')))
-  expect(await screen.findByText('Tracking was paused while the screen was off')).toBeInTheDocument()
+  expect(await screen.findByText(/Screen was off from .* to .* \(5 min\)\. That part is not in the route\./)).toBeInTheDocument()
+  expect(screen.getByLabelText('Elapsed time')).toHaveTextContent('00:05:')
+  vi.useRealTimers()
+  await userEvent.click(screen.getByRole('button', { name: 'Add distance for that time' }))
+  await userEvent.type(screen.getByLabelText('Missed distance in km'), '0.4')
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Keep going' }))
+  expect(screen.queryByText(/That part is not in the route/)).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  expect(screen.getByText(/Added by you/).parentElement).toHaveTextContent('0.40 km')
+  expect(screen.getByText(/Gaps/).parentElement).toHaveTextContent('Gaps 1 (total time off 5 min)')
   vis.mockRestore()
+})
+
+test('a walk left in storage is offered back and can be finished or discarded', async () => {
+  fakeGeo()
+  const t = Date.now() - 20 * 60 * 1000
+  localStorage.setItem(
+    'gym.activeWalk',
+    JSON.stringify({ startedAt: t, mode: 'Walking', segments: [[[12, 77], [12.001, 77]]], distanceM: 111, gaps: [], hiddenAt: null, manualKm: 0, updatedAt: t + 600000 }),
+  )
+  const { db } = await setup()
+  expect(screen.getByRole('heading', { name: 'Walk in progress' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Finish and save' }))
+  expect(screen.getByText(/Duration/).parentElement).toHaveTextContent('00:10:00')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect((await db.cardio.toArray())[0]).toMatchObject({ km: 0.11, minutes: 10 })
+  expect(localStorage.getItem('gym.activeWalk')).toBeNull()
 })
 
 test('on an insecure page Start gives a friendly, actionable message', async () => {

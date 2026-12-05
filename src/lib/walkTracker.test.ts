@@ -1,4 +1,4 @@
-import { addFix, breakSegment, emptyTrack, formatDuration, formatPace, haversine, routeToPolylines, sampleRoute, type Track } from './walkTracker'
+import { ACTIVE_WALK_KEY, addFix, addManualKm, breakSegment, capRoute, clearActive, emptyTrack, finishWalk, formatDuration, formatPace, haversine, loadActive, markHidden, newWalk, resumeWalk, routeToPolylines, sampleRoute, saveActive, walkAddFix, type Track } from './walkTracker'
 
 // 0.001 degrees of latitude is about 111.2 m
 const at = (dLat: number, accuracy = 10) => ({ lat: 12 + dLat, lon: 77, accuracy })
@@ -57,4 +57,69 @@ test('polylines fit inside the box', () => {
     expect(n).toBeLessThanOrEqual(192)
   }
   expect(routeToPolylines([], 100, 100)).toEqual([])
+})
+
+describe('active walk persistence', () => {
+  beforeEach(() => localStorage.clear())
+  const fix = (lat: number) => ({ lat, lon: 77, accuracy: 8 })
+
+  test('round trips and clears', () => {
+    let w = newWalk('Running', 1000)
+    w = walkAddFix(walkAddFix(w, fix(12), 2000), fix(12.001), 3000)
+    saveActive(w)
+    expect(loadActive()).toEqual(w)
+    clearActive()
+    expect(loadActive()).toBeNull()
+  })
+
+  test('corrupt or foreign storage is ignored', () => {
+    localStorage.setItem(ACTIVE_WALK_KEY, '{nope')
+    expect(loadActive()).toBeNull()
+    localStorage.setItem(ACTIVE_WALK_KEY, JSON.stringify({ startedAt: 1, mode: 'Flying' }))
+    expect(loadActive()).toBeNull()
+  })
+
+  test('a storage quota error does not throw', () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota')
+    })
+    expect(() => saveActive(newWalk('Walking', 1))).not.toThrow()
+    spy.mockRestore()
+  })
+
+  test('caps the stored route but keeps the ends', () => {
+    const seg = Array.from({ length: 5000 }, (_, i) => [12 + i * 1e-5, 77] as [number, number])
+    const out = capRoute([seg])
+    expect(out[0].length).toBeLessThanOrEqual(1500)
+    expect(out[0][0]).toEqual(seg[0])
+    expect(out[0][out[0].length - 1]).toEqual(seg[4999])
+  })
+
+  test('a gap cuts the line without jump distance and keeps the original start', () => {
+    let w = walkAddFix(walkAddFix(newWalk('Walking', 0), fix(12), 1000), fix(12.001), 2000)
+    const before = w.distanceM
+    w = markHidden(w, 3000)
+    const { walk, gap } = resumeWalk(w, 303000)
+    expect(gap).toEqual({ from: 3000, to: 303000 })
+    const after = walkAddFix(walk, fix(12.05), 304000)
+    expect(after.distanceM).toBe(before)
+    expect(after.segments).toHaveLength(2)
+    const done = finishWalk(after, 603000)
+    expect(done.ms).toBe(603000)
+    expect(done.gaps).toEqual({ count: 1, ms: 300000 })
+  })
+
+  test('after a killed page the gap starts at the last saved time; blips are ignored', () => {
+    const w = walkAddFix(newWalk('Walking', 0), fix(12), 40000)
+    expect(resumeWalk(w, 100000).gap).toEqual({ from: 40000, to: 100000 })
+    expect(resumeWalk(markHidden(w, 50000), 51000).gap).toBeNull()
+  })
+
+  test('manual distance adds to the recorded distance', () => {
+    let w = walkAddFix(walkAddFix(newWalk('Walking', 0), fix(12), 1), fix(12.001), 2)
+    w = addManualKm(addManualKm(w, 1.2), -3)
+    const done = finishWalk(w, 10)
+    expect(done.manualKm).toBe(1.2)
+    expect(done.km).toBeCloseTo(done.recordedKm + 1.2)
+  })
 })

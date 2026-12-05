@@ -21,6 +21,10 @@ export interface Profile {
   voiceName?: string
   goals: { kcal?: number; waterGlasses?: number; sleepHours?: number; steps?: number }
   toleranceCm: number
+  /** Speak and beep when a walk pauses or resumes; on unless false. */
+  walkAlerts?: boolean
+  /** Experimental: loop silent audio during a walk. Off unless true. */
+  walkKeepRunning?: boolean
   lastBackupAt?: string
   ranges?: Record<string, HealthyRange>
 }
