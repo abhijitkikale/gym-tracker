@@ -9,6 +9,7 @@ import { addSet, listSets } from '../db/workoutRepo'
 import { ensureExerciseForLib } from '../db/exerciseRepo'
 import library from '../data/library.json'
 import type { LibraryExercise } from '../data/libraryTypes'
+import { displayName } from '../lib/library'
 import RoutinePanel from './RoutinePanel'
 
 let n = 0
@@ -20,26 +21,106 @@ async function setup() {
   return { db, profile, routine }
 }
 
-test('lists the routine with progress and selects an exercise', async () => {
+test('lists the routine with progress and a tick logs a set with the values shown', async () => {
   const { db, profile, routine } = await setup()
-  const select = vi.fn()
+  const onChanged = vi.fn()
   const onSession = vi.fn()
-  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} onSelectExercise={select} onSession={onSession} />)
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} onChanged={onChanged} onSession={onSession} />)
   expect(await screen.findByRole('heading', { name: routine.name })).toBeInTheDocument()
   expect((await screen.findAllByText(/0 of 3 sets/)).length).toBeGreaterThan(0)
-  await userEvent.click(screen.getByRole('button', { name: /^Log Dumbbell Bench Press/i }))
-  expect(select).toHaveBeenCalled()
+  await userEvent.type(screen.getByLabelText('Weight (kg) for Dumbbell bench press set 1'), '24')
+  await userEvent.click(screen.getByLabelText('Done: Dumbbell bench press set 1'))
+  await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  const sets = await db.sets.toArray()
+  expect(sets).toHaveLength(1)
+  expect(sets[0]).toMatchObject({ weightKg: 24, reps: routine.items[0].repsMin, sessionId: expect.any(String) })
   expect(onSession).toHaveBeenCalledTimes(1)
+})
+
+test('weights and reps are prefilled from last time, and one tick repeats them', async () => {
+  const { db, profile, routine } = await setup()
+  const entry = (library as LibraryExercise[]).find((e) => e.libId === 'lib:dumbbell-bench-press')!
+  const ex = await ensureExerciseForLib(db, { ...entry, name: displayName(entry.name) })
+  await addSet(db, profile.id, '2026-12-01', ex.id, 22.5, 9)
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} />)
+  const w = await screen.findByLabelText('Weight (kg) for Dumbbell bench press set 1')
+  await waitFor(() => expect(w).toHaveValue('22.5'))
+  expect(screen.getByLabelText('Reps for Dumbbell bench press set 1')).toHaveValue('9')
+  await userEvent.click(screen.getByLabelText('Done: Dumbbell bench press set 1'))
+  await waitFor(async () => expect((await db.sets.toArray()).find((s) => s.date === TODAY)).toMatchObject({ weightKg: 22.5, reps: 9 }))
+})
+
+test('typing a heavier weight and more reps logs those values', async () => {
+  const { db, profile, routine } = await setup()
+  const entry = (library as LibraryExercise[]).find((e) => e.libId === 'lib:dumbbell-bench-press')!
+  const ex = await ensureExerciseForLib(db, { ...entry, name: displayName(entry.name) })
+  await addSet(db, profile.id, '2026-12-01', ex.id, 20, 8)
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} />)
+  const w = await screen.findByLabelText('Weight (kg) for Dumbbell bench press set 1')
+  await waitFor(() => expect(w).toHaveValue('20'))
+  await userEvent.clear(w)
+  await userEvent.type(w, '25')
+  const r = screen.getByLabelText('Reps for Dumbbell bench press set 1')
+  await userEvent.clear(r)
+  await userEvent.type(r, '10')
+  await userEvent.click(screen.getByLabelText('Done: Dumbbell bench press set 1'))
+  await waitFor(async () => expect((await db.sets.toArray()).find((s) => s.date === TODAY)).toMatchObject({ weightKg: 25, reps: 10 }))
+})
+
+test('an empty weight is refused with a message and nothing is saved', async () => {
+  const { db, profile, routine } = await setup()
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} />)
+  await userEvent.click(await screen.findByLabelText('Done: Dumbbell bench press set 1'))
+  expect(await screen.findByRole('alert')).toHaveTextContent(/enter a weight/i)
+  expect(await db.sets.count()).toBe(0)
+})
+
+test('skip an exercise, add and remove sets, and add another exercise for today', async () => {
+  const { db, profile, routine } = await setup()
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} />)
+  await userEvent.click(await screen.findByLabelText('Skip Dumbbell bench press today'))
+  expect(await screen.findByText('Skipped today')).toBeInTheDocument()
+  await userEvent.click(screen.getByLabelText('Undo skip Dumbbell bench press'))
+  expect(await screen.findByLabelText('Weight (kg) for Dumbbell bench press set 1')).toBeInTheDocument()
+  await userEvent.click(screen.getByLabelText('Add a set to Dumbbell bench press'))
+  expect(await screen.findByLabelText('Reps for Dumbbell bench press set 4')).toBeInTheDocument()
+  await userEvent.click(screen.getByLabelText('Remove a set from Dumbbell bench press'))
+  expect(screen.queryByLabelText('Reps for Dumbbell bench press set 4')).not.toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('Add another exercise today'), 'hammer curl')
+  await userEvent.click(await screen.findByRole('button', { name: /^Add Hammer Curls to today/i }))
+  expect(await screen.findByLabelText(/Weight \(kg\) for Hammer Curls set 1/i)).toBeInTheDocument()
+})
+
+test('Tick all as shown logs every remaining set in order', async () => {
+  const { db, profile, routine } = await setup()
+  const entry = (library as LibraryExercise[]).find((e) => e.libId === 'lib:dumbbell-bench-press')!
+  const ex = await ensureExerciseForLib(db, { ...entry, name: displayName(entry.name) })
+  await addSet(db, profile.id, '2026-12-01', ex.id, 20, 10)
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} />)
+  const w = await screen.findByLabelText('Weight (kg) for Dumbbell bench press set 1')
+  await waitFor(() => expect(w).toHaveValue('20'))
+  await userEvent.click(screen.getByLabelText('All remaining sets as shown for Dumbbell bench press'))
+  await waitFor(async () => expect(await db.sets.count()).toBe(1 + routine.items[0].sets))
+})
+
+test('the day can be switched to another routine', async () => {
+  const { db, profile, routine } = await setup()
+  await copyTemplate(db, profile.id, 'full-body-3')
+  const change = vi.fn()
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} onChangeRoutine={change} />)
+  const sel = await screen.findByLabelText('Today I am doing')
+  await userEvent.selectOptions(sel, (await db.routines.toArray()).find((r) => r.id !== routine.id)!.id)
+  expect(change).toHaveBeenCalled()
 })
 
 test('shows done sets and a summary with a new record on finish', async () => {
   const { db, profile, routine } = await setup()
   const entry = (library as LibraryExercise[]).find((e) => e.libId === 'lib:dumbbell-bench-press')!
-  const ex = await ensureExerciseForLib(db, entry)
+  const ex = await ensureExerciseForLib(db, { ...entry, name: displayName(entry.name) })
   await addSet(db, profile.id, '2026-12-01', ex.id, 20, 10)
   await addSet(db, profile.id, TODAY, ex.id, 25, 10)
   const sets = await listSets(db, profile.id, TODAY)
-  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={sets} onSelectExercise={() => {}} />)
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={sets} />)
   expect(await screen.findByText(/1 of 3 sets/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Finish workout' }))
   expect(await screen.findByText('Workout complete')).toBeInTheDocument()
@@ -50,16 +131,27 @@ test('shows done sets and a summary with a new record on finish', async () => {
 
 test('a deleted routine shows a friendly message', async () => {
   const { db, profile } = await setup()
-  render(<RoutinePanel db={db} profile={profile} routineId="gone" date={TODAY} sets={[]} onSelectExercise={() => {}} />)
+  render(<RoutinePanel db={db} profile={profile} routineId="gone" date={TODAY} sets={[]} />)
   expect(await screen.findByText(/no longer exists/)).toBeInTheDocument()
 })
 
 test('suggests more weight when every set last time reached the top of the rep range', async () => {
   const { db, profile, routine } = await setup()
   const entry = (library as LibraryExercise[]).find((e) => e.libId === 'lib:dumbbell-bench-press')!
-  const ex = await ensureExerciseForLib(db, entry)
+  const ex = await ensureExerciseForLib(db, { ...entry, name: displayName(entry.name) })
   const top = routine.items[0].repsMax
   for (let i = 0; i < routine.items[0].sets; i++) await addSet(db, profile.id, '2026-12-01', ex.id, 20, top)
-  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} onSelectExercise={() => {}} />)
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} />)
   expect(await screen.findByText(/Try 22.5 kg/)).toBeInTheDocument()
+})
+
+test('with no history, the next set repeats the set just logged today', async () => {
+  const { db, profile, routine } = await setup()
+  const entry = (library as LibraryExercise[]).find((e) => e.libId === 'lib:dumbbell-bench-press')!
+  const ex = await ensureExerciseForLib(db, { ...entry, name: displayName(entry.name) })
+  const logged = await addSet(db, profile.id, TODAY, ex.id, 18, 11)
+  render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[logged]} />)
+  const w = await screen.findByLabelText('Weight (kg) for Dumbbell bench press set 2')
+  expect(w).toHaveValue('18')
+  expect(screen.getByLabelText('Reps for Dumbbell bench press set 2')).toHaveValue('11')
 })

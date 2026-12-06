@@ -29,6 +29,9 @@ export interface Profile {
   ranges?: Record<string, HealthyRange>
   /** Set once the first-run wizard was done or skipped; existing profiles are treated as set up. */
   onboarded?: boolean
+  /** Name and goal of the main plan, shown above the routines (for example "Reach 80 kg"). */
+  planName?: string
+  goalText?: string
   fitnessGoals?: string[]
   level?: 'beginner' | 'intermediate' | 'advanced'
   daysPerWeek?: number

@@ -15,6 +15,8 @@ import HealthScreen from './screens/HealthScreen'
 import MoreScreen from './screens/MoreScreen'
 import TodayScreen from './screens/TodayScreen'
 import WizardScreen from './screens/WizardScreen'
+import HelpSheet from './components/HelpSheet'
+import WelcomeGuide, { guideSeen, markGuideSeen } from './components/WelcomeGuide'
 import { needsWizard } from './lib/wizard'
 import WalkScreen from './screens/WalkScreen'
 
@@ -29,11 +31,15 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
   const [gymDate, setGymDate] = useState<string | null>(null)
   const [walkOpen, setWalkOpen] = useState(false)
   const [moreKey, setMoreKey] = useState(0)
-  const [moreView, setMoreView] = useState<'menu' | 'settings' | 'progress' | 'routines'>('menu')
+  const [moreView, setMoreView] = useState<'menu' | 'settings' | 'progress' | 'routines' | 'guide'>('menu')
   const [reloadKey, setReloadKey] = useState(0)
   const [gymOpts, setGymOpts] = useState<GymOpen>({})
   const [reminderHidden, setReminderHidden] = useState(false)
   const [wizardUp, setWizardUp] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [moreTopic, setMoreTopic] = useState('more')
+  const [welcomeUp, setWelcomeUp] = useState(() => wizard && !guideSeen())
+  const onMoreView = useCallback((v: string) => setMoreTopic(v === 'menu' ? 'more' : v), [])
   const updateAvailable = useUpdateAvailable()
   const [updateHidden, setUpdateHidden] = useState(false)
 
@@ -74,6 +80,33 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
       })
       .catch(() => {})
   }, [db])
+
+  /** After Settings deleted all data: reload as a brand-new profile and offer the set-up guide. */
+  const wasReset = useCallback(() => {
+    prepareExercises(db)
+      .then(() => getActiveProfile(db))
+      .then((p) => {
+        setProfile(p)
+        setGymDate(null)
+        setMoreKey((k) => k + 1)
+        setMoreView('menu')
+        setTab('today')
+        setReloadKey((k) => k + 1)
+        setWizardUp(true)
+        setWelcomeUp(true)
+      })
+      .catch(() => {})
+  }, [db])
+
+  const openGuide = useCallback(() => {
+    setHelpOpen(false)
+    setWelcomeUp(false)
+    markGuideSeen()
+    setGymDate(null)
+    setMoreView('guide')
+    setMoreKey((k) => k + 1)
+    setTab('more')
+  }, [])
 
   /** Opens gym mode for a date (used by the Calendar and the Today screen). */
   const openGym = useCallback((date: string, opts?: GymOpen) => {
@@ -152,6 +185,13 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           />
         </main>
       )}
+      {profile && !wizardUp && !splashUp && !privacyUp && (
+        <div className="help-bar">
+          <button type="button" className="help-btn" aria-label="Help for this page" onClick={() => setHelpOpen(true)}>
+            ?
+          </button>
+        </div>
+      )}
       <main className="app-main" key={reloadKey} hidden={wizardUp && !splashUp && !privacyUp}>
         {walkOpen && profile && <WalkScreen db={db} profile={profile} onBack={() => setWalkOpen(false)} />}
         {!walkOpen && tab === 'today' && profile && (
@@ -177,9 +217,21 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
             onOpenGym={openGym}
             onRestored={restored}
             onRunWizard={() => setWizardUp(true)}
+            onViewChange={onMoreView}
+            onReset={wasReset}
           />
         )}
       </main>
+      {helpOpen && <HelpSheet topic={walkOpen ? 'walk' : tab === 'today' ? 'today' : tab === 'calendar' ? (gymDate ? 'gym' : 'calendar') : tab === 'health' ? 'health' : moreTopic} onClose={() => setHelpOpen(false)} onOpenGuide={openGuide} />}
+      {welcomeUp && !wizardUp && !splashUp && !privacyUp && profile && (
+        <WelcomeGuide
+          onClose={() => {
+            markGuideSeen()
+            setWelcomeUp(false)
+          }}
+          onOpenGuide={openGuide}
+        />
+      )}
       <TabBar active={tab} onChange={changeTab} />
       {!splashUp && privacyUp && <PrivacyScreen onAccept={() => setPrivacyUp(false)} />}
       {splashUp && <Splash onEnter={() => setSplashUp(false)} />}

@@ -60,3 +60,22 @@ test('starting a template as a program shows the active program and stop ends it
   expect(await db.programs.count()).toBe(1)
   expect(profile.id).toBeTruthy()
 })
+
+test('the how-to page opens, and its button starts a new routine', async () => {
+  await setup()
+  await userEvent.click(screen.getByRole('button', { name: 'How to create a routine' }))
+  expect(await screen.findByText('Example: Push day')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Create a routine now' }))
+  expect(await screen.findByRole('heading', { name: 'Edit routine' })).toBeInTheDocument()
+})
+
+test('the plan name and goal are saved and shown above the routines in Gym mode', async () => {
+  const { db, profile } = await setup()
+  const name = screen.getByLabelText('Plan name')
+  await userEvent.type(name, 'Summer plan')
+  await userEvent.tab()
+  const goal = screen.getByLabelText('My goal')
+  await userEvent.type(goal, 'Reach 80 kg')
+  await userEvent.tab()
+  await waitFor(async () => expect(await db.profiles.get(profile.id)).toMatchObject({ planName: 'Summer plan', goalText: 'Reach 80 kg' }))
+})

@@ -24,7 +24,7 @@ interface Props {
   onDone: (profile: Profile) => void
 }
 
-const STEPS = ['intro', 'sex', 'year', 'units', 'body', 'goals', 'level', 'days', 'equipment', 'injuries', 'result'] as const
+const STEPS = ['intro', 'name', 'sex', 'year', 'units', 'body', 'goals', 'level', 'days', 'equipment', 'injuries', 'result'] as const
 type Step = (typeof STEPS)[number]
 
 const toggle = (list: string[] | undefined, id: string): string[] => {
@@ -46,6 +46,7 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
     daysPerWeek: profile.daysPerWeek,
     birthYear: profile.birthYear,
   })
+  const [name, setName] = useState(profile.name && profile.name !== 'Me' ? profile.name : '')
   const [year, setYear] = useState(profile.birthYear ? String(profile.birthYear) : '')
   const [height, setHeight] = useState('')
   const [weight, setWeight] = useState('')
@@ -60,6 +61,7 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
   }
 
   const next = () => {
+    if (step === 'name') setA({ ...a, name: name.trim() || undefined })
     if (step === 'year' && year.trim()) {
       const y = Number(year)
       if (!Number.isInteger(y) || y < 1920 || y > new Date().getFullYear() - 8) return setError('Enter a four-digit birth year, or leave it empty.')
@@ -86,6 +88,7 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
 
   const save = async (withProgram: boolean) => {
     const p = await updateProfile(db, {
+      ...(a.name ? { name: a.name } : {}),
       ...(a.sex ? { sex: a.sex } : {}),
       ...(a.birthYear ? { birthYear: a.birthYear } : {}),
       ...(a.weightUnit ? { weightUnit: a.weightUnit } : {}),
@@ -120,6 +123,16 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
         <>
           <h1>Welcome</h1>
           <p>A few quick questions will set up your units and suggest a training plan. Your answers stay on this phone, and you can skip any question.</p>
+        </>
+      )}
+      {step === 'name' && (
+        <>
+          <h1>Your name</h1>
+          <p className="muted">A name or nickname, shown on the Today screen. It stays on this phone.</p>
+          <label>
+            Name or nickname
+            <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          </label>
         </>
       )}
       {step === 'sex' && (

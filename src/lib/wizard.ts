@@ -1,6 +1,7 @@
 import type { Profile } from '../db/types'
 
 export interface Answers {
+  name?: string
   sex?: 'male' | 'female'
   birthYear?: number
   weightUnit?: 'kg' | 'lb'

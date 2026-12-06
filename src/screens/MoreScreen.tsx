@@ -1,7 +1,7 @@
 import { PhotoHead } from '../components/Photo'
 import { photos } from '../assets/photos'
 import Icon from '../components/Icon'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { GymDb } from '../db/db'
 import type { Profile } from '../db/types'
 import type { GymOpen } from '../lib/gymOpen'
@@ -13,12 +13,13 @@ import ExerciseLibraryScreen from './ExerciseLibraryScreen'
 import ProgressScreen from './ProgressScreen'
 import RoutinesScreen from './RoutinesScreen'
 import AnalyticsScreen from './AnalyticsScreen'
+import GuideScreen from './GuideScreen'
 import ProfileScreen from './ProfileScreen'
 import WalkScreen from './WalkScreen'
 import PhotoLogScreen from './PhotoLogScreen'
 import SettingsScreen from './SettingsScreen'
 
-type View = 'menu' | 'progress' | 'body' | 'library' | 'routines' | 'analytics' | 'profile' | 'settings' | 'about' | 'walk' | 'photos'
+type View = 'menu' | 'progress' | 'body' | 'library' | 'routines' | 'analytics' | 'profile' | 'guide' | 'settings' | 'about' | 'walk' | 'photos'
 
 export default function MoreScreen({
   db,
@@ -28,6 +29,8 @@ export default function MoreScreen({
   onProfileChange,
   onOpenGym,
   onRunWizard,
+  onViewChange,
+  onReset,
   initialView = 'menu',
 }: {
   db: GymDb
@@ -40,10 +43,17 @@ export default function MoreScreen({
   initialView?: View
   /** Re-runs the set-up guide. */
   onRunWizard?: () => void
+  /** Reports which page is open, for the help button. */
+  onViewChange?: (view: string) => void
+  /** Called after Settings deleted all data. */
+  onReset?: () => void
 }) {
   const [view, setView] = useState<View>(initialView)
   const [showInstall, setShowInstall] = useState(false)
   const back = () => setView('menu')
+  useEffect(() => {
+    onViewChange?.(view)
+  }, [view, onViewChange])
   if (view === 'progress')
     return (
       <ProgressScreen
@@ -58,6 +68,7 @@ export default function MoreScreen({
     )
   if (view === 'body') return <BodyScreen db={db} profile={profile} onBack={back} />
   if (view === 'profile' && onProfileChange) return <ProfileScreen db={db} profile={profile} onBack={back} onProfileChange={onProfileChange} onRunWizard={onRunWizard} />
+  if (view === 'guide') return <GuideScreen onBack={back} />
   if (view === 'analytics') return <AnalyticsScreen db={db} profile={profile} onBack={back} />
   if (view === 'routines')
     return (
@@ -66,6 +77,7 @@ export default function MoreScreen({
         profile={profile}
         onBack={back}
         onStart={onOpenGym ? (id) => onOpenGym(toDateKey(new Date()), { routineId: id }) : undefined}
+        onProfileChange={onProfileChange}
       />
     )
   if (view === 'library') return <ExerciseLibraryScreen db={db} profile={profile} onBack={back} onUse={onOpenGym ? (id) => onOpenGym(toDateKey(new Date()), { exerciseId: id }) : undefined} />
@@ -94,6 +106,8 @@ export default function MoreScreen({
         onRestored={onRestored}
         onSaved={onProfileChange}
         onOpenAbout={() => setView('about')}
+        onOpenGuide={() => setView('guide')}
+        onReset={onReset}
       />
     )
   return (
@@ -134,6 +148,12 @@ export default function MoreScreen({
             </button>
           </li>
         )}
+        <li>
+          <button type="button" onClick={() => setView('guide')}>
+            <Icon name="dumbbell" size={20} />
+            User guide
+          </button>
+        </li>
         {onProfileChange && (
           <li>
             <button type="button" onClick={() => setView('profile')}>

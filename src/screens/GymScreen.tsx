@@ -464,7 +464,8 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
           routineId={routineId}
           date={date}
           sets={sets}
-          onSelectExercise={selectExercise}
+          onChanged={() => void reload()}
+          onChangeRoutine={setRoutineId}
           onSession={setSessionId}
           onExercisesChanged={refreshExercises}
         />
@@ -472,7 +473,8 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
 
       {!routineId && routines.length > 0 && (
         <div className="card">
-          <h2>Your routines</h2>
+          <h2>{profile.planName || 'Your routines'}</h2>
+          {profile.goalText && <p><strong>My goal:</strong> {profile.goalText}</p>}
           <ul className="sheet-list">
             {routines.map((r) => (
               <li key={r.id}>

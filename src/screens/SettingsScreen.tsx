@@ -1,7 +1,7 @@
 import { sentence } from '../lib/text'
 import { useEffect, useState } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { BackupError, exportAll, importAll, parseBackup } from '../db/backup'
+import { BackupError, exportAll, importAll, parseBackup, resetAll } from '../db/backup'
 import type { GymDb } from '../db/db'
 import { updateProfile } from '../db/profileRepo'
 import { loadSampleData, removeSampleData } from '../db/sampleData'
@@ -41,6 +41,8 @@ export default function SettingsScreen({
   onRestored,
   onSaved,
   onOpenAbout,
+  onOpenGuide,
+  onReset,
 }: {
   db: GymDb
   profile: Profile
@@ -48,7 +50,12 @@ export default function SettingsScreen({
   onRestored: () => void
   onSaved?: (p: Profile) => void
   onOpenAbout?: () => void
+  onOpenGuide?: () => void
+  /** Called after all data was deleted. */
+  onReset?: () => void
 }) {
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetText, setResetText] = useState('')
   const [sex, setSex] = useState(profile.sex)
   const [lengthUnit, setLengthUnit] = useState<LengthUnit>(profile.lengthUnit)
   const [weightUnit, setWeightUnit] = useState<WeightUnit>(profile.weightUnit)
@@ -390,6 +397,47 @@ export default function SettingsScreen({
             About and privacy
           </button>
         </p>
+      )}
+      {onOpenGuide && (
+        <p>
+          <button type="button" onClick={onOpenGuide}>
+            User guide
+          </button>
+        </p>
+      )}
+      {onReset && (
+        <section className="card" aria-label="Reset all data">
+          <h2>Reset all data</h2>
+          <p className="muted">Deletes everything on this phone (workouts, routines, body sizes, health, food, photos notes and settings) and starts again as new. This cannot be undone. Back up first if you may want your data later.</p>
+          {resetOpen ? (
+            <div>
+              <label className="wide">
+                Type DELETE to confirm
+                <input value={resetText} onChange={(e) => setResetText(e.target.value)} autoCapitalize="characters" />
+              </label>
+              <button
+                type="button"
+                className="primary"
+                disabled={resetText.trim() !== 'DELETE'}
+                onClick={async () => {
+                  await resetAll(db)
+                  setResetOpen(false)
+                  setResetText('')
+                  onReset()
+                }}
+              >
+                Delete everything
+              </button>{' '}
+              <button type="button" onClick={() => { setResetOpen(false); setResetText('') }}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setResetOpen(true)}>
+              Reset all data
+            </button>
+          )}
+        </section>
       )}
       {sampleAsk && (
         <ConfirmDialog

@@ -251,6 +251,7 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
         <Logo size={34} />
         <h1>Today</h1>
       </div>
+      {profile.name && profile.name !== 'Me' && <p className="muted">Hi, {profile.name}</p>}
       <InstallCard />
 
       <section className="hero" aria-label="Summary">

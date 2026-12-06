@@ -5,7 +5,9 @@ import type { LibraryExercise } from '../data/libraryTypes'
 import type { GymDb } from '../db/db'
 import type { Profile, Program, Routine, RoutineItem } from '../db/types'
 import { blankRoutine, copyTemplate, deleteRoutine, listRoutines, saveRoutine } from '../db/routineRepo'
+import RoutineGuideScreen from './RoutineGuideScreen'
 import { DAY_TYPES, dayTypeGroups, dayTypeLabel } from '../lib/dayTypes'
+import { updateProfile } from '../db/profileRepo'
 import { loadLibrary, searchLibrary } from '../lib/library'
 import { activeProgram, currentDay, startProgram, stopProgram } from '../db/programRepo'
 
@@ -20,15 +22,19 @@ interface Props {
   onBack: () => void
   /** Starts the routine in the Gym screen. */
   onStart?: (routineId: string) => void
+  onProfileChange?: (p: Profile) => void
 }
 
-export default function RoutinesScreen({ db, profile, onBack, onStart }: Props) {
+export default function RoutinesScreen({ db, profile, onBack, onStart, onProfileChange }: Props) {
+  const [planName, setPlanName] = useState(profile.planName ?? '')
+  const [goalText, setGoalText] = useState(profile.goalText ?? '')
   const [routines, setRoutines] = useState<Routine[]>([])
   const [lib, setLib] = useState<LibraryExercise[]>([])
   const [editing, setEditing] = useState<Routine | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<Routine | null>(null)
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
+  const [showHelp, setShowHelp] = useState(false)
   const [program, setProgram] = useState<Program | undefined>()
 
   const reload = useCallback(async () => {
@@ -45,6 +51,10 @@ export default function RoutinesScreen({ db, profile, onBack, onStart }: Props) 
     }
   }, [db, profile.id])
 
+  const savePlan = async (patch: { planName?: string; goalText?: string }) => {
+    const p = await updateProfile(db, patch)
+    onProfileChange?.(p)
+  }
   const patchItem = (i: number, p: Partial<RoutineItem>) =>
     setEditing((r) => (r ? { ...r, items: r.items.map((it, k) => (k === i ? { ...it, ...p } : it)) } : r))
   const move = (i: number, d: -1 | 1) =>
@@ -69,6 +79,18 @@ export default function RoutinesScreen({ db, profile, onBack, onStart }: Props) 
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the routine.')
     }
+  }
+
+  if (showHelp) {
+    return (
+      <RoutineGuideScreen
+        onBack={() => setShowHelp(false)}
+        onCreate={() => {
+          setShowHelp(false)
+          setEditing(blankRoutine(profile.id))
+        }}
+      />
+    )
   }
 
   if (editing) {
@@ -194,6 +216,32 @@ export default function RoutinesScreen({ db, profile, onBack, onStart }: Props) 
           </section>
         )
       })()}
+      <section className="card" aria-label="My plan">
+        <label className="wide">
+          Plan name
+          <input
+            value={planName}
+            maxLength={60}
+            placeholder="My plan"
+            onChange={(e) => setPlanName(e.target.value)}
+            onBlur={() => void savePlan({ planName: planName.trim() || undefined })}
+          />
+        </label>
+        <label className="wide">
+          My goal
+          <input
+            value={goalText}
+            maxLength={80}
+            placeholder="For example: Reach 80 kg"
+            onChange={(e) => setGoalText(e.target.value)}
+            onBlur={() => void savePlan({ goalText: goalText.trim() || undefined })}
+          />
+        </label>
+        <p className="muted hint">Your days (Push, Pull, Legs and so on) are listed below.</p>
+      </section>
+      <button type="button" onClick={() => setShowHelp(true)}>
+        How to create a routine
+      </button>
       <h2>My routines</h2>
       {routines.length === 0 && <p className="muted">You have no routines yet. Add a template below or create your own.</p>}
       <ul className="sheet-list">

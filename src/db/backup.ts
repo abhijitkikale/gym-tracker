@@ -92,6 +92,18 @@ export async function importAll(db: GymDb, file: unknown): Promise<void> {
   }
 }
 
+/** Deletes every row and the app's saved preferences, then the app starts as new. */
+export async function resetAll(db: GymDb): Promise<void> {
+  await db.transaction('rw', ALL_TABLES, async () => {
+    for (const name of ALL_TABLES) await db.table(name).clear()
+  })
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('gym.')) localStorage.removeItem(k)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function shouldRemindBackup(lastBackupAt: string | undefined, now: Date, days = 14): boolean {
   if (!lastBackupAt) return true
   const t = Date.parse(lastBackupAt)

@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import type { GymDb } from '../db/db'
-import { resolveRoutineItems, type ResolvedItem } from '../db/routineRepo'
+import { ensureExerciseForLib } from '../db/exerciseRepo'
+import { listRoutines, resolveRoutineItems, type ResolvedItem } from '../db/routineRepo'
 import { advanceProgram } from '../db/programRepo'
 import { finishSession, startSession } from '../db/sessionRepo'
 import type { Profile, Routine, Session, SetEntry } from '../db/types'
-import { loadLibrary } from '../lib/library'
+import type { LibraryExercise } from '../data/libraryTypes'
+import { loadLibrary, searchLibrary } from '../lib/library'
+import { parsePositive } from '../lib/validate'
 import { progressionHint } from '../lib/plates'
-import { lastTime } from '../db/workoutRepo'
+import { addSet, deleteSet, lastTime } from '../db/workoutRepo'
 import { newRecords, volumeKg, type NewRecord } from '../lib/summary'
-import { kgToDisplay } from '../lib/units'
+import { displayToKg, kgToDisplay } from '../lib/units'
 
 interface Props {
   db: GymDb
@@ -17,7 +20,12 @@ interface Props {
   date: string
   /** The day's logged sets, kept current by the Gym screen. */
   sets: SetEntry[]
-  onSelectExercise: (exerciseId: string) => void
+  /** Optional: select an exercise in the manual logger. */
+  onSelectExercise?: (exerciseId: string) => void
+  /** Called after a set was logged or removed, so the Gym screen reloads the day's sets. */
+  onChanged?: () => void
+  /** Switch to another routine (for example Pull instead of Push). */
+  onChangeRoutine?: (routineId: string) => void
   onSession?: (sessionId: string) => void
   /** Called after exercise rows were created, so the Gym screen can refresh its list. */
   onExercisesChanged?: () => void
@@ -33,12 +41,21 @@ interface Summary {
 const r1 = (n: number) => Math.round(n * 10) / 10
 
 /** The routine's exercise list with progress, and the finish summary. */
-export default function RoutinePanel({ db, profile, routineId, date, sets, onSelectExercise, onSession, onExercisesChanged }: Props) {
+export default function RoutinePanel({ db, profile, routineId, date, sets, onChanged, onChangeRoutine, onSession, onExercisesChanged }: Props) {
   const [routine, setRoutine] = useState<Routine | null | undefined>(undefined)
   const [items, setItems] = useState<ResolvedItem[]>([])
   const [session, setSession] = useState<Session | null>(null)
   const [summary, setSummary] = useState<Summary | null>(null)
   const [hints, setHints] = useState<Record<number, string>>({})
+  const [last, setLast] = useState<Record<string, SetEntry[]>>({})
+  const [drafts, setDrafts] = useState<Record<string, { w?: string; r?: string }>>({})
+  const [delta, setDelta] = useState<Record<string, number>>({})
+  const [skipped, setSkipped] = useState<string[]>([])
+  const [extra, setExtra] = useState<ResolvedItem[]>([])
+  const [all, setAll] = useState<Routine[]>([])
+  const [lib, setLib] = useState<LibraryExercise[]>([])
+  const [q, setQ] = useState('')
+  const [error, setError] = useState('')
   const unit = profile.weightUnit
 
   useEffect(() => {
@@ -58,6 +75,16 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onSel
         if (h) found[i] = h
       }
       if (cancelled) return
+      const lastMap: Record<string, SetEntry[]> = {}
+      for (const it of resolved) {
+        if (!it.exercise) continue
+        const l = (await lastTime(db, profile.id, it.exercise.id, date))?.filter((x) => !x.warmup)
+        if (l?.length) lastMap[it.exercise.id] = l
+      }
+      if (cancelled) return
+      setLast(lastMap)
+      setLib(await loadLibrary())
+      setAll(await listRoutines(db, profile.id))
       setHints(found)
       setItems(resolved)
       setSession(s)
@@ -75,6 +102,81 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onSel
   if (routine === null) return <p className="muted">That routine no longer exists. Pick an exercise below to log a workout.</p>
 
   const doneFor = (exerciseId?: string) => (exerciseId ? sets.filter((s) => s.exerciseId === exerciseId && !s.warmup).length : 0)
+  const loggedFor = (exerciseId: string) => sets.filter((s) => s.exerciseId === exerciseId).sort((x, y) => x.setNo - y.setNo)
+  const allItems = [...items, ...extra]
+  const hidden = (it: ResolvedItem) => !!it.exercise && skipped.includes(it.exercise.id) && loggedFor(it.exercise.id).length === 0
+
+  /** Weight and reps shown for a row: what was typed, else the same set last time, else blank weight and the low end of the rep range. */
+  const shown = (it: ResolvedItem, row: number) => {
+    const id = it.exercise?.id ?? ''
+    const d = drafts[`${id}:${row}`] ?? {}
+    const l = last[id]
+    const today = id ? loggedFor(id) : []
+    // Same set last time; with no history, repeat the set just logged today.
+    const ref = l?.length ? l[Math.min(row, l.length - 1)] : today.length ? today[today.length - 1] : undefined
+    return {
+      w: d.w ?? (ref ? String(kgToDisplay(ref.weightKg, unit)) : ''),
+      r: d.r ?? (ref ? String(ref.reps) : String(it.item.repsMin)),
+    }
+  }
+  const draft = (id: string, row: number, patch: { w?: string; r?: string }) =>
+    setDrafts((d) => ({ ...d, [`${id}:${row}`]: { ...d[`${id}:${row}`], ...patch } }))
+
+  /** Logs the next unlogged row with the values shown. Returns false when the values are not valid. */
+  const logNext = async (it: ResolvedItem): Promise<boolean> => {
+    if (!it.exercise) return false
+    const row = loggedFor(it.exercise.id).length
+    const v = shown(it, row)
+    const w = parsePositive(v.w, kgToDisplay(1000, unit))
+    const r = parsePositive(v.r, 200)
+    if (w === null) {
+      setError(`${it.name}: enter a weight above 0 for set ${row + 1}.`)
+      return false
+    }
+    if (r === null || !Number.isInteger(r)) {
+      setError(`${it.name}: reps must be a whole number for set ${row + 1}.`)
+      return false
+    }
+    setError('')
+    await addSet(db, profile.id, date, it.exercise.id, displayToKg(w, unit), r, undefined, session ? { sessionId: session.id } : undefined)
+    setDrafts((d) => {
+      const { [`${it.exercise!.id}:${row}`]: _gone, ...rest } = d
+      return rest
+    })
+    onChanged?.()
+    return true
+  }
+  const untick = async (setId: string) => {
+    await deleteSet(db, setId)
+    onChanged?.()
+  }
+  const restOfExercise = async (it: ResolvedItem, rows: number) => {
+    // Each log re-reads nothing but the shown values, so log in order using a local counter.
+    if (!it.exercise) return
+    const id = it.exercise.id
+    let row = loggedFor(id).length
+    for (; row < rows; row++) {
+      const v = shown(it, row)
+      const w = parsePositive(v.w, kgToDisplay(1000, unit))
+      const r = parsePositive(v.r, 200)
+      if (w === null || r === null || !Number.isInteger(r)) {
+        setError(`${it.name}: enter a weight and whole reps for set ${row + 1}.`)
+        break
+      }
+      setError('')
+      await addSet(db, profile.id, date, id, displayToKg(w, unit), r, undefined, session ? { sessionId: session.id } : undefined)
+    }
+    onChanged?.()
+  }
+  const addExtra = async (e: LibraryExercise) => {
+    const row = await ensureExerciseForLib(db, e)
+    const l = (await lastTime(db, profile.id, row.id, date))?.filter((x) => !x.warmup)
+    if (l?.length) setLast((m) => ({ ...m, [row.id]: l }))
+    setExtra((x) => (allItems.some((i) => i.exercise?.id === row.id) ? x : [...x, { item: { libId: e.libId, name: e.name, sets: 3, repsMin: 8, repsMax: 12 }, exercise: row, name: row.name }]))
+    setSkipped((sk) => sk.filter((x) => x !== row.id))
+    setQ('')
+    onExercisesChanged?.()
+  }
 
   const finish = async () => {
     if (!session) return
@@ -128,20 +230,130 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onSel
     )
   }
 
+  const results = q.trim() ? searchLibrary(lib, q).slice(0, 6) : []
   return (
-    <section className="card" aria-label="Routine">
+    <section className="card workout-sheet" aria-label="Routine">
       <h2>{routine.name}</h2>
+      {onChangeRoutine && all.length > 1 && (
+        <label className="wide">
+          Today I am doing
+          <select value={routineId} onChange={(e) => onChangeRoutine(e.target.value)}>
+            {all.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p className="muted hint">Weights and reps are filled in from last time. Change a number if today was different, then tick the set.</p>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+      {allItems.map((it, i) => {
+        const id = it.exercise?.id
+        if (hidden(it)) {
+          return (
+            <div key={`${it.name}-${i}`} className="ws-item ws-skipped">
+              <strong>{it.name}</strong> <span className="muted">Skipped today</span>{' '}
+              <button type="button" aria-label={`Undo skip ${it.name}`} onClick={() => setSkipped((sk) => sk.filter((x) => x !== id))}>
+                Undo
+              </button>
+            </div>
+          )
+        }
+        const logged = id ? loggedFor(id) : []
+        const target = Math.max(1, it.item.sets + (id ? delta[id] ?? 0 : 0))
+        const rows = Math.max(target, logged.length)
+        return (
+          <div key={`${it.name}-${i}`} className="ws-item" role="group" aria-label={it.name}>
+            <div className="ws-head">
+              <strong>{it.name}</strong>{' '}
+              <span className="muted">
+                {doneFor(id)} of {target} sets · {it.item.repsMin === it.item.repsMax ? it.item.repsMin : `${it.item.repsMin}-${it.item.repsMax}`} reps
+              </span>
+            </div>
+            {hints[items.indexOf(it)] && <p className="muted hint">{hints[items.indexOf(it)]}</p>}
+            {!id ? (
+              <p className="muted hint">This exercise could not be loaded. Log it with the exercise picker below.</p>
+            ) : (
+              <>
+                <div className="ws-row ws-headrow" aria-hidden="true">
+                  <span>Set</span>
+                  <span>Weight ({unit})</span>
+                  <span>Reps</span>
+                  <span>Done</span>
+                </div>
+                {Array.from({ length: rows }, (_, row) => {
+                  const done = logged[row]
+                  const v = done ? { w: String(kgToDisplay(done.weightKg, unit)), r: String(done.reps) } : shown(it, row)
+                  const isNext = row === logged.length
+                  return (
+                    <div key={row} className={`ws-row${done ? ' done' : ''}`}>
+                      <span className="ws-no">{row + 1}</span>
+                      <input
+                        inputMode="decimal"
+                        aria-label={`Weight (${unit}) for ${it.name} set ${row + 1}`}
+                        value={v.w}
+                        readOnly={!!done}
+                        onChange={(e) => draft(id, row, { w: e.target.value })}
+                      />
+                      <input
+                        inputMode="numeric"
+                        aria-label={`Reps for ${it.name} set ${row + 1}`}
+                        value={v.r}
+                        readOnly={!!done}
+                        onChange={(e) => draft(id, row, { r: e.target.value })}
+                      />
+                      <input
+                        type="checkbox"
+                        className="ws-tick"
+                        aria-label={`Done: ${it.name} set ${row + 1}`}
+                        checked={!!done}
+                        disabled={!done && !isNext}
+                        onChange={() => (done ? void untick(done.id) : void logNext(it))}
+                      />
+                    </div>
+                  )
+                })}
+                <div className="ws-actions">
+                  {logged.length < rows && (
+                    <button type="button" aria-label={`All remaining sets as shown for ${it.name}`} onClick={() => void restOfExercise(it, rows)}>
+                      Tick all as shown
+                    </button>
+                  )}
+                  <button type="button" aria-label={`Add a set to ${it.name}`} onClick={() => setDelta((d) => ({ ...d, [id]: (d[id] ?? 0) + 1 }))}>
+                    + Set
+                  </button>
+                  {rows > Math.max(1, logged.length) && (
+                    <button type="button" aria-label={`Remove a set from ${it.name}`} onClick={() => setDelta((d) => ({ ...d, [id]: (d[id] ?? 0) - 1 }))}>
+                      - Set
+                    </button>
+                  )}
+                  {logged.length === 0 && (
+                    <button type="button" aria-label={`Skip ${it.name} today`} onClick={() => setSkipped((sk) => [...sk, id])}>
+                      Skip today
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )
+      })}
+      <label className="wide">
+        Add another exercise today
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" />
+      </label>
       <ul className="sheet-list">
-        {items.map((it, i) => (
-          <li key={`${it.name}-${i}`}>
-            <strong>{it.name}</strong>{' '}
-            <span className="muted">
-              {doneFor(it.exercise?.id)} of {it.item.sets} sets · {it.item.repsMin === it.item.repsMax ? it.item.repsMin : `${it.item.repsMin}-${it.item.repsMax}`} reps
-            </span>
-            <button type="button" disabled={!it.exercise} aria-label={`Log ${it.name}`} onClick={() => it.exercise && onSelectExercise(it.exercise.id)}>
-              Log
+        {results.map((e) => (
+          <li key={e.libId}>
+            <span>{e.name}</span>
+            <button type="button" aria-label={`Add ${e.name} to today`} onClick={() => void addExtra(e)}>
+              Add
             </button>
-            {hints[i] && <p className="muted hint">{hints[i]}</p>}
           </li>
         ))}
       </ul>

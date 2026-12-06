@@ -29,7 +29,7 @@ test('skipping marks the profile as set up and changes nothing else', async () =
 
 test('rejects an impossible height and keeps the user on the step', async () => {
   await setup()
-  await next(); await next(); await next(); await next() // intro, sex, year, units
+  await next(); await next(); await next(); await next(); await next() // intro, name, sex, year, units
   await userEvent.type(screen.getByLabelText(/Height/), '5')
   await next()
   expect(await screen.findByRole('alert')).toHaveTextContent(/realistic height/)
@@ -39,6 +39,7 @@ test('rejects an impossible height and keeps the user on the step', async () => 
 test('a full run saves the answers, the first weight and starts the suggested program', async () => {
   const { db, profile, onDone } = await setup()
   await next() // intro
+  await userEvent.type(screen.getByLabelText('Name or nickname'), 'Asha'); await next()
   await userEvent.click(screen.getByRole('button', { name: 'Female' })); await next()
   await userEvent.type(screen.getByLabelText('Birth year'), '1990'); await next()
   await next() // units
@@ -53,7 +54,7 @@ test('a full run saves the answers, the first weight and starts the suggested pr
   await userEvent.click(screen.getByRole('button', { name: 'Add as my program' }))
   await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
   const saved = await db.profiles.get(profile.id)
-  expect(saved).toMatchObject({ sex: 'female', birthYear: 1990, heightCm: 170, level: 'intermediate', daysPerWeek: 4, weeklyTarget: 4, onboarded: true })
+  expect(saved).toMatchObject({ name: 'Asha', sex: 'female', birthYear: 1990, heightCm: 170, level: 'intermediate', daysPerWeek: 4, weeklyTarget: 4, onboarded: true })
   expect((await db.bodyReadings.toArray())[0]).toMatchObject({ part: 'weight', value: 65 })
   expect((await activeProgram(db, profile.id))?.templateId).toBe('upper-lower-4')
 })

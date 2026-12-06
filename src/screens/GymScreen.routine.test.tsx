@@ -16,11 +16,8 @@ test('a routine lists its exercises, logs a set and can be saved as a new routin
   const [routine] = await copyTemplate(db, profile.id, 'home-dumbbell-3')
   render(<GymScreen db={db} profile={profile} date="2026-12-09" onBack={() => {}} open={{ routineId: routine.id }} />)
 
-  await userEvent.click(await screen.findByRole('button', { name: /^Log Dumbbell Bench Press/i }))
-  expect(await screen.findByRole('heading', { name: /Dumbbell Bench Press/i })).toBeInTheDocument()
-  await userEvent.type(screen.getByLabelText('Weight (kg)'), '30')
-  await userEvent.type(screen.getByLabelText('Reps'), '10')
-  await userEvent.click(screen.getByRole('button', { name: 'Add set' }))
+  await userEvent.type(await screen.findByLabelText('Weight (kg) for Dumbbell bench press set 1'), '30')
+  await userEvent.click(screen.getByLabelText('Done: Dumbbell bench press set 1'))
   expect(await screen.findByText(/1 of 3 sets/)).toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Save as routine' }))
@@ -63,4 +60,15 @@ test('the Gym page lists saved routines with their day type and starts one', asy
   expect(await screen.findByText(/Legs · 1 exercises/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Start Leg day' }))
   expect(await screen.findByText(/0 of 3 sets/)).toBeInTheDocument()
+})
+
+test('the goal and plan name are shown above the day list', async () => {
+  const db = openDb(`t-gymgoal-${Date.now()}-${n++}`)
+  await seedExercises(db)
+  const profile = { ...(await getActiveProfile(db)), planName: 'Summer plan', goalText: 'Reach 80 kg' }
+  await saveRoutine(db, { ...blankRoutine(profile.id, 'Push day'), dayType: 'push', items: [{ name: 'Bench', sets: 3, repsMin: 5, repsMax: 5 }] })
+  render(<GymScreen db={db} profile={profile} date="2026-12-09" onBack={() => {}} />)
+  expect(await screen.findByRole('heading', { name: 'Summer plan' })).toBeInTheDocument()
+  expect(screen.getByText(/Reach 80 kg/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Start Push day' })).toBeInTheDocument()
 })
