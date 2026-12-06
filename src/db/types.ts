@@ -135,6 +135,8 @@ export interface Routine {
   profileId: string
   name: string
   templateId?: string
+  /** Kind of day (push, pull, legs, cardio ...), see lib/dayTypes. */
+  dayType?: string
   items: RoutineItem[]
   createdAt: string
   updatedAt: string

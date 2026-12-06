@@ -28,6 +28,19 @@ export async function deleteRoutine(db: GymDb, id: string): Promise<void> {
 }
 
 /** Copies every day of a template into the profile's routines (named "Template: Day" when it has several). */
+/** Day type from a template day's name; undefined when it is not obvious. */
+export function guessDayType(name: string): string | undefined {
+  const n = name.toLowerCase()
+  if (/push/.test(n)) return 'push'
+  if (/pull/.test(n)) return 'pull'
+  if (/leg/.test(n)) return 'legs'
+  if (/upper/.test(n)) return 'upper'
+  if (/lower/.test(n)) return 'lower'
+  if (/full/.test(n)) return 'full'
+  if (/cardio/.test(n)) return 'cardio'
+  return undefined
+}
+
 export async function copyTemplate(db: GymDb, profileId: string, templateId: string): Promise<Routine[]> {
   const t = ROUTINE_TEMPLATES.find((x) => x.id === templateId)
   if (!t) throw new Error('Unknown template')
@@ -39,6 +52,7 @@ export async function copyTemplate(db: GymDb, profileId: string, templateId: str
       profileId,
       name: t.routines.length > 1 ? `${t.name.split(',')[0]}: ${r.name}` : r.name,
       templateId: t.id,
+      dayType: guessDayType(r.name),
       items: r.items.map((x) => ({ ...x })),
       createdAt: stamp,
       updatedAt: stamp,

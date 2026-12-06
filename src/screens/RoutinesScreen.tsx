@@ -3,9 +3,11 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { ROUTINE_TEMPLATES } from '../data/routineTemplates'
 import type { LibraryExercise } from '../data/libraryTypes'
 import type { GymDb } from '../db/db'
-import type { Profile, Routine, RoutineItem } from '../db/types'
+import type { Profile, Program, Routine, RoutineItem } from '../db/types'
 import { blankRoutine, copyTemplate, deleteRoutine, listRoutines, saveRoutine } from '../db/routineRepo'
+import { DAY_TYPES, dayTypeGroups, dayTypeLabel } from '../lib/dayTypes'
 import { loadLibrary, searchLibrary } from '../lib/library'
+import { activeProgram, currentDay, startProgram, stopProgram } from '../db/programRepo'
 
 const clampInt = (v: string, min: number, max: number, fallback: number): number => {
   const n = Math.round(Number(v))
@@ -27,11 +29,16 @@ export default function RoutinesScreen({ db, profile, onBack, onStart }: Props) 
   const [confirmDelete, setConfirmDelete] = useState<Routine | null>(null)
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
+  const [program, setProgram] = useState<Program | undefined>()
 
-  const reload = useCallback(async () => setRoutines(await listRoutines(db, profile.id)), [db, profile.id])
+  const reload = useCallback(async () => {
+    setRoutines(await listRoutines(db, profile.id))
+    setProgram(await activeProgram(db, profile.id))
+  }, [db, profile.id])
   useEffect(() => {
     let cancelled = false
     listRoutines(db, profile.id).then((r) => !cancelled && setRoutines(r))
+    activeProgram(db, profile.id).then((p) => !cancelled && setProgram(p))
     loadLibrary().then((l) => !cancelled && setLib(l))
     return () => {
       cancelled = true
@@ -65,7 +72,9 @@ export default function RoutinesScreen({ db, profile, onBack, onStart }: Props) 
   }
 
   if (editing) {
-    const results = q.trim() ? searchLibrary(lib, q).slice(0, 8) : []
+    const groups = dayTypeGroups(editing.dayType)
+    const pool = groups.length ? lib.filter((e) => groups.includes(e.group)) : lib
+    const results = q.trim() ? searchLibrary(pool, q).slice(0, 8) : groups.length ? pool.slice(0, 8) : []
     return (
       <section className="gym">
         <button type="button" onClick={() => setEditing(null)}>
@@ -80,6 +89,17 @@ export default function RoutinesScreen({ db, profile, onBack, onStart }: Props) 
         <label>
           Routine name
           <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+        </label>
+        <label>
+          Day type
+          <select value={editing.dayType ?? ''} onChange={(e) => setEditing({ ...editing, dayType: e.target.value || undefined })}>
+            <option value="">Not set</option>
+            {DAY_TYPES.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
+            ))}
+          </select>
         </label>
         <ul className="sheet-list">
           {editing.items.map((it, i) => (
@@ -147,12 +167,40 @@ export default function RoutinesScreen({ db, profile, onBack, onStart }: Props) 
           }}
         />
       )}
+      {program && (() => {
+        const day = currentDay(program)
+        const routine = routines.find((r) => r.id === day?.routineId)
+        return (
+          <section className="card" aria-label="Active program">
+            <h2>{program.name}</h2>
+            <p className="muted">
+              Week {program.currentPos.week} of {program.weeks}, day {program.currentPos.dayNo}
+            </p>
+            {routine && <p>Next: {routine.name}</p>}
+            {routine && onStart && (
+              <button type="button" className="primary" onClick={() => onStart(routine.id)}>
+                Start today&apos;s workout
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={async () => {
+                await stopProgram(db, program.id)
+                await reload()
+              }}
+            >
+              Stop program
+            </button>
+          </section>
+        )
+      })()}
       <h2>My routines</h2>
       {routines.length === 0 && <p className="muted">You have no routines yet. Add a template below or create your own.</p>}
       <ul className="sheet-list">
         {routines.map((r) => (
           <li key={r.id}>
-            <strong>{r.name}</strong> <span className="muted">{r.items.length} exercises</span>{' '}
+            <strong>{r.name}</strong>{' '}
+            <span className="muted">{[dayTypeLabel(r.dayType), `${r.items.length} exercises`].filter(Boolean).join(' · ')}</span>{' '}
             {onStart && (
               <button type="button" aria-label={`Start ${r.name}`} onClick={() => onStart(r.id)}>
                 Start
@@ -188,6 +236,16 @@ export default function RoutinesScreen({ db, profile, onBack, onStart }: Props) 
               }}
             >
               Add to my routines
+            </button>{' '}
+            <button
+              type="button"
+              aria-label={`Start ${t.name} as a program`}
+              onClick={async () => {
+                await startProgram(db, profile.id, t.id)
+                await reload()
+              }}
+            >
+              Start as a program
             </button>
           </li>
         ))}

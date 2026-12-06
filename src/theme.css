@@ -830,3 +830,41 @@ body:has(.body-screen) .app-bg { --bg-img: url('./assets/photos/bg-plates.webp')
 .week-day { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border-hi); display: grid; place-items: center; color: var(--muted); font-weight: 600; }
 .week-day.on { background: var(--red); border-color: var(--red-hi); color: var(--text); }
 .week-day.today { box-shadow: 0 0 0 2px var(--blue); }
+
+/* Light theme: opt-in from Profile. The default dark look above is unchanged. */
+html[data-theme='light'] {
+  --bg: #f4f4f7;
+  --card: #ffffff;
+  --card-2: #f0f0f5;
+  --card-3: #e8e8ef;
+  --field: #ffffff;
+  --border: #d8d8e2;
+  --border-hi: #c4c4d0;
+  --text: #14141a;
+  --muted: #5e5e6e;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --blue-hi: #2f6bff;
+  color-scheme: light;
+}
+html[data-theme='light'] .app-bg { opacity: 0.08; }
+html[data-theme='light'] .card,
+html[data-theme='light'] .health-screen > div > section,
+html[data-theme='light'] .health-screen > section,
+html[data-theme='light'] .cal-grid,
+html[data-theme='light'] .menu-list button,
+html[data-theme='light'] .sheet,
+html[data-theme='light'] .backup-banner { background: #ffffff; box-shadow: var(--shadow-card); }
+html[data-theme='light'] .cal-grid { background: #ffffff; }
+html[data-theme='light'] .tabbar, html[data-theme='light'] nav { background: rgba(255, 255, 255, 0.94); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
+html[data-theme='light'] .app-main h1,
+html[data-theme='light'] .app-main > .gym > label,
+html[data-theme='light'] .app-main > section > label,
+html[data-theme='light'] .app-main > .gym > .muted,
+html[data-theme='light'] .app-main > .gym > p { text-shadow: none; }
+html[data-theme='light'] .item-list button,
+html[data-theme='light'] .sheet-list li button,
+html[data-theme='light'] .item-row button,
+html[data-theme='light'] button:not(.primary) { background: var(--card-3); color: var(--text); }
+html[data-theme='light'] .line-chart { background: #ffffff; }
+html[data-theme='light'] .gym .card:has(> label.wide) { background: #ffffff; }
+html[data-theme='light'] .rep-panel { background: #ffffff; }

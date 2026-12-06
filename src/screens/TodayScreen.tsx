@@ -5,6 +5,7 @@ import Logo from '../components/Logo'
 import { photoOfDay, PhotoSlice } from '../components/Photo'
 import Icon from '../components/Icon'
 import Ring from '../components/Ring'
+import ReminderCard from '../components/ReminderCard'
 import TrainCard from '../components/TrainCard'
 import type { GymOpen } from '../lib/gymOpen'
 import WeightCard from '../components/WeightCard'
@@ -461,6 +462,8 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
           onTypeInstead={voice.close}
         />
       )}
+
+      <ReminderCard db={db} profile={profile} />
 
       <TrainCard
         db={db}

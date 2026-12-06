@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { GymDb } from '../db/db'
 import { resolveRoutineItems, type ResolvedItem } from '../db/routineRepo'
+import { advanceProgram } from '../db/programRepo'
 import { finishSession, startSession } from '../db/sessionRepo'
 import type { Profile, Routine, Session, SetEntry } from '../db/types'
 import { loadLibrary } from '../lib/library'
@@ -78,6 +79,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onSel
   const finish = async () => {
     if (!session) return
     await finishSession(db, session.id)
+    await advanceProgram(db, profile.id, routineId)
     const ids = items.map((i) => i.exercise?.id).filter((x): x is string => !!x)
     const mine = sets.filter((s) => ids.includes(s.exerciseId))
     const earlier = await db.sets
@@ -132,12 +134,13 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onSel
       <ul className="sheet-list">
         {items.map((it, i) => (
           <li key={`${it.name}-${i}`}>
-            <button type="button" disabled={!it.exercise} aria-label={`Log ${it.name}`} onClick={() => it.exercise && onSelectExercise(it.exercise.id)}>
-              {it.name}
-            </button>{' '}
+            <strong>{it.name}</strong>{' '}
             <span className="muted">
               {doneFor(it.exercise?.id)} of {it.item.sets} sets · {it.item.repsMin === it.item.repsMax ? it.item.repsMin : `${it.item.repsMin}-${it.item.repsMax}`} reps
             </span>
+            <button type="button" disabled={!it.exercise} aria-label={`Log ${it.name}`} onClick={() => it.exercise && onSelectExercise(it.exercise.id)}>
+              Log
+            </button>
             {hints[i] && <p className="muted hint">{hints[i]}</p>}
           </li>
         ))}

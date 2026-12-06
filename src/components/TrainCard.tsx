@@ -4,6 +4,7 @@ import { listRoutines } from '../db/routineRepo'
 import { listSessions } from '../db/sessionRepo'
 import type { Profile, Routine } from '../db/types'
 import { toDateKey } from '../lib/dateKey'
+import { activeProgram, currentRoutineId } from '../db/programRepo'
 import { nextRoutine, trainedDates, weekRow, weeksInARow, type WeekDay } from '../lib/weekStats'
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -26,12 +27,12 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines }: Prop
   useEffect(() => {
     let cancelled = false
     const today = toDateKey(new Date())
-    Promise.all([trainedDates(db, profile.id), listRoutines(db, profile.id), listSessions(db, profile.id)])
-      .then(([dates, routines, sessions]) => {
+    Promise.all([trainedDates(db, profile.id), listRoutines(db, profile.id), listSessions(db, profile.id), activeProgram(db, profile.id)])
+      .then(([dates, routines, sessions, program]) => {
         if (cancelled) return
         setWeek(weekRow(dates, today))
         setStreak(weeksInARow(dates, today, target))
-        setNext(nextRoutine(routines, sessions))
+        setNext(routines.find((r) => r.id === currentRoutineId(program)) ?? nextRoutine(routines, sessions))
       })
       .catch(() => {})
     return () => {

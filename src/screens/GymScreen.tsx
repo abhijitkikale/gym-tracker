@@ -6,9 +6,11 @@ import { findByLibId, loadLibrary } from '../lib/library'
 import type { GymOpen } from '../lib/gymOpen'
 import RoutinePanel from '../components/RoutinePanel'
 import PlateCalculator from '../components/PlateCalculator'
-import { blankRoutine, saveRoutine } from '../db/routineRepo'
+import { blankRoutine, listRoutines, saveRoutine } from '../db/routineRepo'
+import { DAY_TYPES, dayTypeLabel } from '../lib/dayTypes'
+import ExerciseDetail from '../components/ExerciseDetail'
 import { routineItemsFromSets } from '../lib/summary'
-import type { CardioEntry, Exercise, Profile, SetEntry } from '../db/types'
+import type { CardioEntry, Exercise, Profile, Routine, SetEntry } from '../db/types'
 import {
   addCardio,
   addSet,
@@ -119,6 +121,12 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const [rpe, setRpe] = useState('')
   const [note, setNote] = useState('')
   const [routineSaved, setRoutineSaved] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveName, setSaveName] = useState('')
+  const [saveType, setSaveType] = useState('')
+  const [routines, setRoutines] = useState<Routine[]>([])
+  const [routineId, setRoutineId] = useState<string | undefined>(open?.routineId)
+  const [showGuide, setShowGuide] = useState(false)
   const [exerciseId, setExerciseId] = useState('')
   const [group, setGroup] = useState<GroupFilter>(loadGroup)
   const [sets, setSets] = useState<SetEntry[]>([])
@@ -151,6 +159,21 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     setSets(s)
     setCardio(c)
   }, [db, profile.id, date])
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    document.documentElement.scrollTop = 0
+    document.body.scrollTop = 0
+    document.querySelector('main')?.scrollTo?.(0, 0)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    listRoutines(db, profile.id).then((r) => !cancelled && setRoutines(r)).catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [db, profile.id])
 
   useEffect(() => {
     let cancelled = false
@@ -409,10 +432,12 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
 
   async function saveAsRoutine() {
     const items = routineItemsFromSets(sets, exercises)
-    if (!items.length) return
-    const name = `Workout ${date}`
-    await saveRoutine(db, { ...blankRoutine(profile.id, name), items })
+    const name = saveName.trim()
+    if (!items.length || !name) return
+    await saveRoutine(db, { ...blankRoutine(profile.id, name), dayType: saveType || undefined, items })
     setRoutineSaved(name)
+    setSaving(false)
+    listRoutines(db, profile.id).then(setRoutines).catch(() => {})
   }
 
   const setsByExercise = useMemo(() => {
@@ -421,22 +446,44 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     return [...groups.entries()]
   }, [sets])
 
+  if (showGuide && exerciseId) {
+    const row = exercises.find((e) => e.id === exerciseId)
+    const entry = row?.libId ? findByLibId(library, row.libId) : undefined
+    return <ExerciseDetail db={db} profile={profile} entry={entry} row={row} onBack={() => setShowGuide(false)} />
+  }
+
   return (
     <section className="gym">
       <button type="button" onClick={onBack}>Back</button>
       <h1>{date}</h1>
 
-      {open?.routineId && (
+      {routineId && (
         <RoutinePanel
           db={db}
           profile={profile}
-          routineId={open.routineId}
+          routineId={routineId}
           date={date}
           sets={sets}
           onSelectExercise={selectExercise}
           onSession={setSessionId}
           onExercisesChanged={refreshExercises}
         />
+      )}
+
+      {!routineId && routines.length > 0 && (
+        <div className="card">
+          <h2>Your routines</h2>
+          <ul className="sheet-list">
+            {routines.map((r) => (
+              <li key={r.id}>
+                <strong>{r.name}</strong>{' '}
+                <span className="muted">{[dayTypeLabel(r.dayType), `${r.items.length} exercises`].filter(Boolean).join(' · ')}</span>{' '}
+                <button type="button" aria-label={`Start ${r.name}`} onClick={() => setRoutineId(r.id)}>Start</button>
+              </li>
+            ))}
+          </ul>
+          <p className="muted hint">Add or edit routines under More, then Routines.</p>
+        </div>
       )}
 
       <div className="card">
@@ -472,13 +519,10 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
         {info && <p className="muted">{info}</p>}
       </div>
 
-      {!exerciseId && (
-        <PhotoSlice src={photos.bench} className="empty-photo" />
-      )}
-
       {exerciseId && (
         <div className="card">
           <h2>{nameOf(exerciseId)}</h2>
+          <button type="button" onClick={() => setShowGuide(true)}>How to do it</button>
           <p className="muted">
             {last
               ? `Last time: ${last.map((s) => `${kgToDisplay(s.weightKg, unit)} ${unit} × ${s.reps}`).join(', ')}`
@@ -540,11 +584,6 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
         </div>
       )}
 
-      <div data-testid="rep-counter-slot">
-        <RepCounterPanel onSaveSet={saveCountedSet} voiceName={profile.voiceName} voiceLang={profile.voiceLang} />
-        {counterError && <p role="alert" className="error">{counterError}</p>}
-      </div>
-
       {setsByExercise.map(([id, list]) => (
         <div key={id} className="card">
           <h3>{nameOf(id)}</h3>
@@ -583,12 +622,37 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
         </div>
       ))}
 
+      <div data-testid="rep-counter-slot">
+        <RepCounterPanel onSaveSet={saveCountedSet} voiceName={profile.voiceName} voiceLang={profile.voiceLang} />
+        {counterError && <p role="alert" className="error">{counterError}</p>}
+      </div>
+
       {sets.length > 0 && (
         <div className="card">
-          <button type="button" onClick={saveAsRoutine}>
-            Save as routine
-          </button>
-          {routineSaved && <p className="muted">Saved as routine &quot;{routineSaved}&quot;. Find it under More, then Routines.</p>}
+          {saving ? (
+            <div>
+              <label className="wide">
+                Routine name
+                <input value={saveName} onChange={(e) => setSaveName(e.target.value)} />
+              </label>
+              <label className="wide">
+                Day type
+                <select value={saveType} onChange={(e) => setSaveType(e.target.value)}>
+                  <option value="">Not set</option>
+                  {DAY_TYPES.map((d) => (
+                    <option key={d.id} value={d.id}>{d.label}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="primary" onClick={saveAsRoutine} disabled={!saveName.trim()}>Save routine</button>
+              <button type="button" onClick={() => setSaving(false)}>Cancel</button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => { setSaveName(`Workout ${date}`); setSaveType(''); setRoutineSaved(''); setSaving(true) }}>
+              Save as routine
+            </button>
+          )}
+          {routineSaved && <p className="muted">Saved as routine &quot;{routineSaved}&quot;. It is listed on this page and under More, then Routines.</p>}
         </div>
       )}
 
@@ -631,6 +695,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
           </div>
         ))}
       </div>
+      {!exerciseId && <PhotoSlice src={photos.bench} className="empty-photo" />}
       {voice.state && (
         <VoiceSheet
           {...(voiceKind === 'set' ? SET_HELP : EXERCISE_HELP)}

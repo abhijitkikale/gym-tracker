@@ -13,11 +13,12 @@ import ExerciseLibraryScreen from './ExerciseLibraryScreen'
 import ProgressScreen from './ProgressScreen'
 import RoutinesScreen from './RoutinesScreen'
 import AnalyticsScreen from './AnalyticsScreen'
+import ProfileScreen from './ProfileScreen'
 import WalkScreen from './WalkScreen'
 import PhotoLogScreen from './PhotoLogScreen'
 import SettingsScreen from './SettingsScreen'
 
-type View = 'menu' | 'progress' | 'body' | 'library' | 'routines' | 'analytics' | 'settings' | 'about' | 'walk' | 'photos'
+type View = 'menu' | 'progress' | 'body' | 'library' | 'routines' | 'analytics' | 'profile' | 'settings' | 'about' | 'walk' | 'photos'
 
 export default function MoreScreen({
   db,
@@ -26,6 +27,7 @@ export default function MoreScreen({
   onRestored,
   onProfileChange,
   onOpenGym,
+  onRunWizard,
   initialView = 'menu',
 }: {
   db: GymDb
@@ -36,6 +38,8 @@ export default function MoreScreen({
   /** Opens gym mode for a date (used by Progress). */
   onOpenGym?: (date: string, opts?: GymOpen) => void
   initialView?: View
+  /** Re-runs the set-up guide. */
+  onRunWizard?: () => void
 }) {
   const [view, setView] = useState<View>(initialView)
   const [showInstall, setShowInstall] = useState(false)
@@ -53,6 +57,7 @@ export default function MoreScreen({
       />
     )
   if (view === 'body') return <BodyScreen db={db} profile={profile} onBack={back} />
+  if (view === 'profile' && onProfileChange) return <ProfileScreen db={db} profile={profile} onBack={back} onProfileChange={onProfileChange} onRunWizard={onRunWizard} />
   if (view === 'analytics') return <AnalyticsScreen db={db} profile={profile} onBack={back} />
   if (view === 'routines')
     return (
@@ -121,6 +126,22 @@ export default function MoreScreen({
             Routines
           </button>
         </li>
+        {onRunWizard && (
+          <li>
+            <button type="button" onClick={onRunWizard}>
+              <Icon name="dumbbell" size={20} />
+              Set-up guide
+            </button>
+          </li>
+        )}
+        {onProfileChange && (
+          <li>
+            <button type="button" onClick={() => setView('profile')}>
+              <Icon name="run" size={20} />
+              Profile
+            </button>
+          </li>
+        )}
         <li>
           <button type="button" onClick={() => setView('library')}>
             <Icon name="dumbbell" size={20} />

@@ -95,3 +95,19 @@ describe('first-launch privacy screen', () => {
     expect(screen.queryByRole('dialog', { name: 'Your data stays on your phone' })).toBeNull()
   })
 })
+
+test('a new profile sees the set-up guide, and skipping lands on Today; existing data skips it', async () => {
+  render(<App wizard db={new GymDb(`t-${newId()}`)} />)
+  expect(await screen.findByRole('region', { name: 'Set-up guide' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Skip set-up' }))
+  expect(await screen.findByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Set-up guide' })).not.toBeInTheDocument()
+})
+
+test('a profile that already has data never sees the set-up guide', async () => {
+  const db = new GymDb(`t-${newId()}`)
+  await db.workouts.add({ id: newId(), profileId: 'p', date: '2026-01-01' })
+  render(<App wizard db={db} />)
+  expect(await screen.findByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Set-up guide' })).not.toBeInTheDocument()
+})

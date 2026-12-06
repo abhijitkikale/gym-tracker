@@ -22,7 +22,7 @@ async function setup(onUse = vi.fn()) {
 test('search finds library exercises by name', async () => {
   await setup()
   await userEvent.type(screen.getByLabelText('Search'), 'barbell deadlift')
-  expect(await screen.findByRole('button', { name: /^Barbell Deadlift/ })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /^Barbell Deadlift/i })).toBeInTheDocument()
 })
 
 test('filter by muscle group narrows the list and lists the new groups', async () => {
@@ -39,7 +39,7 @@ test('filter by muscle group narrows the list and lists the new groups', async (
 test('detail shows steps, muscles and the disclaimer, and Use in workout creates the row', async () => {
   const { db, onUse } = await setup()
   await userEvent.type(screen.getByLabelText('Search'), 'barbell deadlift')
-  await userEvent.click(await screen.findByRole('button', { name: /^Barbell Deadlift/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /^Barbell Deadlift/i }))
   expect(await screen.findByText('How to do it')).toBeInTheDocument()
   expect(screen.getByText(DISCLAIMER)).toBeInTheDocument()
   expect(screen.getByText(/Primary muscles:/)).toBeInTheDocument()
@@ -52,7 +52,7 @@ test('detail shows steps, muscles and the disclaimer, and Use in workout creates
 test('history, records and charts tabs show empty states with no sets', async () => {
   await setup()
   await userEvent.type(screen.getByLabelText('Search'), 'barbell deadlift')
-  await userEvent.click(await screen.findByRole('button', { name: /^Barbell Deadlift/ }))
+  await userEvent.click(await screen.findByRole('button', { name: /^Barbell Deadlift/i }))
   await userEvent.click(screen.getByRole('tab', { name: 'History' }))
   expect(screen.getByText(/No sets logged/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('tab', { name: 'Records' }))

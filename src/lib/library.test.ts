@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { LibraryExercise } from '../data/libraryTypes'
 import { STARTER_LIB_MAP } from '../data/starterLibMap'
-import { findByLibId, loadLibrary, resetLibraryCache, searchLibrary } from './library'
+import { displayName, findByLibId, loadLibrary, resetLibraryCache, searchLibrary } from './library'
 import real from '../data/library.json'
 import { CARDIO_LIBRARY } from '../data/cardioLibrary'
 
@@ -21,8 +21,15 @@ describe('library', () => {
     expect(await loadLibrary(() => Promise.reject(new Error('offline')))).toEqual([])
   })
   it('loadLibrary caches a successful load', async () => {
-    expect(await loadLibrary(async () => lib)).toBe(lib)
-    expect(await loadLibrary(() => Promise.reject(new Error('x')))).toBe(lib)
+    const ids = (await loadLibrary(async () => lib)).map((e) => e.libId)
+    expect(ids).toEqual(lib.map((e) => e.libId))
+    expect((await loadLibrary(() => Promise.reject(new Error('x')))).map((e) => e.libId)).toEqual(ids)
+  })
+  it('displayName uses sentence case but keeps acronyms and proper nouns', () => {
+    expect(displayName('Barbell Deadlift')).toBe('Barbell deadlift')
+    expect(displayName('EZ-Bar Curl')).toBe('EZ-bar curl')
+    expect(displayName('Romanian Deadlift')).toBe('Romanian deadlift')
+    expect(displayName('3/4 Sit-Up')).toBe('3/4 sit-up')
   })
   it('searchLibrary finds by alias and filters by group', () => {
     expect(searchLibrary(lib, 'bench press').map((e) => e.libId)).toEqual(['lib:bench'])

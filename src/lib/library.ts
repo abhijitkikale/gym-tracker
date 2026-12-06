@@ -12,10 +12,21 @@ const defaultLoader: LibraryLoader = async () => {
 let cached: LibraryExercise[] | null = null
 
 /** Loads the bundled library once. Returns an empty list (never throws) if it cannot be loaded. */
+const KEEP = new Set(['EZ', 'DB', 'JM', 'T', 'BOSU', 'Romanian', 'Russian', 'Arnold', 'Bradford', 'Cuban', 'Jefferson', 'Turkish', 'Zottman', 'Zercher', 'Scott', 'Smith', 'Bulgarian', 'Janda', 'Gironda', 'Frankenstein', 'London', 'Rocky', 'Judo', 'Pendlay', 'Olympic', 'Sumo'])
+
+/** Sentence case like the starter list ("Barbell squat"), keeping acronyms and proper nouns. */
+export function displayName(name: string): string {
+  const out = name.replace(/[A-Za-z]+/g, (w, offset: number) => {
+    if (KEEP.has(w) || KEEP.has(w.toUpperCase())) return KEEP.has(w) ? w : w.toUpperCase()
+    return offset === 0 ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()
+  })
+  return out
+}
+
 export async function loadLibrary(loader: LibraryLoader = defaultLoader): Promise<LibraryExercise[]> {
   if (cached) return cached
   try {
-    const lib = await loader()
+    const lib = (await loader()).map((e) => ({ ...e, name: displayName(e.name) }))
     cached = lib
     return lib
   } catch {

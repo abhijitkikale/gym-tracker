@@ -9,7 +9,7 @@ import './theme.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App splash privacy />
+    <App splash privacy wizard />
   </StrictMode>,
 )
 

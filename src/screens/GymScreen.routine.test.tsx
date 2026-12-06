@@ -5,7 +5,7 @@ import { expect, test } from 'vitest'
 import { openDb } from '../db/db'
 import { getActiveProfile } from '../db/profileRepo'
 import { seedExercises } from '../db/exerciseRepo'
-import { copyTemplate, listRoutines } from '../db/routineRepo'
+import { blankRoutine, copyTemplate, listRoutines, saveRoutine } from '../db/routineRepo'
 import GymScreen from './GymScreen'
 
 let n = 0
@@ -16,16 +16,21 @@ test('a routine lists its exercises, logs a set and can be saved as a new routin
   const [routine] = await copyTemplate(db, profile.id, 'home-dumbbell-3')
   render(<GymScreen db={db} profile={profile} date="2026-12-09" onBack={() => {}} open={{ routineId: routine.id }} />)
 
-  await userEvent.click(await screen.findByRole('button', { name: /^Log Dumbbell Bench Press/ }))
-  expect(await screen.findByRole('heading', { name: /Dumbbell Bench Press/ })).toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: /^Log Dumbbell Bench Press/i }))
+  expect(await screen.findByRole('heading', { name: /Dumbbell Bench Press/i })).toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('Weight (kg)'), '30')
   await userEvent.type(screen.getByLabelText('Reps'), '10')
   await userEvent.click(screen.getByRole('button', { name: 'Add set' }))
   expect(await screen.findByText(/1 of 3 sets/)).toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Save as routine' }))
-  expect(await screen.findByText(/Saved as routine "Workout 2026-12-09"/)).toBeInTheDocument()
-  await waitFor(async () => expect((await listRoutines(db, profile.id)).some((r) => r.name === 'Workout 2026-12-09')).toBe(true))
+  const nameBox = screen.getByLabelText('Routine name')
+  await userEvent.clear(nameBox)
+  await userEvent.type(nameBox, 'Push day')
+  await userEvent.selectOptions(screen.getByLabelText('Day type'), 'push')
+  await userEvent.click(screen.getByRole('button', { name: 'Save routine' }))
+  expect(await screen.findByText(/Saved as routine "Push day"/)).toBeInTheDocument()
+  await waitFor(async () => expect((await listRoutines(db, profile.id)).some((r) => r.name === 'Push day' && r.dayType === 'push')).toBe(true))
 })
 
 test('a typed set can carry a warm-up flag, RPE and a note, and same as last time fills the fields', async () => {
@@ -47,4 +52,15 @@ test('a typed set can carry a warm-up flag, RPE and a note, and same as last tim
   expect(await screen.findByText(/warm-up · RPE 7 · smooth/)).toBeInTheDocument()
   const stored = (await db.sets.toArray()).find((x) => x.date === '2026-12-09')!
   expect(stored).toMatchObject({ warmup: true, rpe: 7, note: 'smooth' })
+})
+
+test('the Gym page lists saved routines with their day type and starts one', async () => {
+  const db = openDb(`t-gymlist-${Date.now()}-${n++}`)
+  await seedExercises(db)
+  const profile = await getActiveProfile(db)
+  await saveRoutine(db, { ...blankRoutine(profile.id, 'Leg day'), dayType: 'legs', items: [{ name: 'Squat', sets: 3, repsMin: 5, repsMax: 5 }] })
+  render(<GymScreen db={db} profile={profile} date="2026-12-09" onBack={() => {}} />)
+  expect(await screen.findByText(/Legs · 1 exercises/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Start Leg day' }))
+  expect(await screen.findByText(/0 of 3 sets/)).toBeInTheDocument()
 })

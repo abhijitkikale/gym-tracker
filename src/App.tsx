@@ -14,9 +14,11 @@ import GymScreen from './screens/GymScreen'
 import HealthScreen from './screens/HealthScreen'
 import MoreScreen from './screens/MoreScreen'
 import TodayScreen from './screens/TodayScreen'
+import WizardScreen from './screens/WizardScreen'
+import { needsWizard } from './lib/wizard'
 import WalkScreen from './screens/WalkScreen'
 
-export default function App({ db: injected, splash = false, privacy = false }: { db?: GymDb; splash?: boolean; privacy?: boolean } = {}) {
+export default function App({ db: injected, splash = false, privacy = false, wizard = false }: { db?: GymDb; splash?: boolean; privacy?: boolean; wizard?: boolean } = {}) {
   // Held in memory only: a new page load shows the splash again; tab switches never do.
   const [splashUp, setSplashUp] = useState(splash)
   // First-launch notice (also shown again when its version is raised); off by default for tests.
@@ -31,6 +33,7 @@ export default function App({ db: injected, splash = false, privacy = false }: {
   const [reloadKey, setReloadKey] = useState(0)
   const [gymOpts, setGymOpts] = useState<GymOpen>({})
   const [reminderHidden, setReminderHidden] = useState(false)
+  const [wizardUp, setWizardUp] = useState(false)
   const updateAvailable = useUpdateAvailable()
   const [updateHidden, setUpdateHidden] = useState(false)
 
@@ -38,14 +41,24 @@ export default function App({ db: injected, splash = false, privacy = false }: {
     let cancelled = false
     prepareExercises(db)
       .then(() => getActiveProfile(db))
-      .then((p) => {
-        if (!cancelled) setProfile(p)
+      .then(async (p) => {
+        const hasData = (await db.sets.count()) + (await db.bodyReadings.count()) + (await db.workouts.count()) > 0
+        if (!cancelled) {
+          setProfile(p)
+          setWizardUp(wizard && needsWizard(p, hasData))
+        }
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [db])
+  }, [db, wizard])
+
+  useEffect(() => {
+    const theme = profile?.theme === 'light' ? 'light' : 'dark'
+    document.documentElement.dataset.theme = theme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f4f4f7' : '#0a0a0d')
+  }, [profile?.theme])
 
   /** After a backup restore: reload the profile and remount every screen. */
   const restored = useCallback(() => {
@@ -126,7 +139,20 @@ export default function App({ db: injected, splash = false, privacy = false }: {
           </button>
         </div>
       )}
-      <main className="app-main" key={reloadKey}>
+      {profile && wizardUp && !splashUp && !privacyUp && (
+        <main className="app-main">
+          <WizardScreen
+            db={db}
+            profile={profile}
+            onDone={(p) => {
+              setProfile(p)
+              setWizardUp(false)
+              setReloadKey((k) => k + 1)
+            }}
+          />
+        </main>
+      )}
+      <main className="app-main" key={reloadKey} hidden={wizardUp && !splashUp && !privacyUp}>
         {walkOpen && profile && <WalkScreen db={db} profile={profile} onBack={() => setWalkOpen(false)} />}
         {!walkOpen && tab === 'today' && profile && (
           <TodayScreen db={db} profile={profile} onOpenGym={openGym} onOpenProgress={openProgress} onOpenRoutines={openRoutines} onOpenWalk={() => setWalkOpen(true)} />
@@ -150,6 +176,7 @@ export default function App({ db: injected, splash = false, privacy = false }: {
             onOpenHealth={() => changeTab('health')}
             onOpenGym={openGym}
             onRestored={restored}
+            onRunWizard={() => setWizardUp(true)}
           />
         )}
       </main>

@@ -1,0 +1,65 @@
+import type { Profile } from '../db/types'
+
+export interface Answers {
+  sex?: 'male' | 'female'
+  birthYear?: number
+  weightUnit?: 'kg' | 'lb'
+  lengthUnit?: 'cm' | 'in'
+  heightCm?: number
+  weightKg?: number
+  fitnessGoals?: string[]
+  level?: 'beginner' | 'intermediate' | 'advanced'
+  daysPerWeek?: number
+  equipment?: string[]
+  injuries?: string[]
+}
+
+export const GOALS = [
+  { id: 'strength', label: 'Get stronger' },
+  { id: 'muscle', label: 'Build muscle' },
+  { id: 'fat_loss', label: 'Lose fat' },
+  { id: 'fitness', label: 'General fitness' },
+]
+export const EQUIPMENT = [
+  { id: 'gym', label: 'Full gym' },
+  { id: 'home', label: 'Dumbbells at home' },
+]
+export const INJURY_OPTIONS = [
+  { id: 'lower_back', label: 'Lower back' },
+  { id: 'knee', label: 'Knee' },
+  { id: 'shoulder', label: 'Shoulder' },
+  { id: 'wrist', label: 'Wrist' },
+  { id: 'neck', label: 'Neck' },
+  { id: 'ankle_foot', label: 'Ankle or foot' },
+  { id: 'hip', label: 'Hip' },
+]
+
+export interface Recommendation {
+  templateId: string
+  reason: string
+}
+
+/** Picks a built-in template from the answers; always returns one. */
+export function recommendTemplate(a: Answers): Recommendation {
+  const days = a.daysPerWeek ?? 3
+  const eq = a.equipment ?? []
+  const homeOnly = eq.length > 0 && !eq.includes('gym')
+  if (homeOnly) return { templateId: 'home-dumbbell-3', reason: 'You train at home with dumbbells, so this plan needs nothing else.' }
+  if (days <= 2) return { templateId: 'full-body-3', reason: 'With two days a week, full-body sessions train every muscle each time you go.' }
+  if (a.level === 'beginner') {
+    return { templateId: 'beginner-machines-3', reason: 'Machines are the easiest way to learn the movements safely while you build a base.' }
+  }
+  if (days >= 4) return { templateId: 'upper-lower-4', reason: 'Four days fit an upper and lower split, training each muscle twice a week.' }
+  if (days === 3 && (a.level === 'intermediate' || a.level === 'advanced')) {
+    return { templateId: 'ppl-3', reason: 'Three days fit push, pull and legs, with each session focused on a few muscles.' }
+  }
+  return { templateId: 'full-body-3', reason: 'Three full-body days a week is a simple, balanced plan.' }
+}
+
+/** The wizard is for new profiles only: never for one that was done or skipped, or that already holds data. */
+export function needsWizard(profile: Pick<Profile, 'onboarded'>, hasData: boolean): boolean {
+  return profile.onboarded !== true && !hasData
+}
+
+export const validHeightCm = (v: number): boolean => Number.isFinite(v) && v >= 50 && v <= 260
+export const validWeightKg = (v: number): boolean => Number.isFinite(v) && v >= 20 && v <= 400

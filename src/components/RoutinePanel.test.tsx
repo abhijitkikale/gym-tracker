@@ -27,7 +27,7 @@ test('lists the routine with progress and selects an exercise', async () => {
   render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={[]} onSelectExercise={select} onSession={onSession} />)
   expect(await screen.findByRole('heading', { name: routine.name })).toBeInTheDocument()
   expect((await screen.findAllByText(/0 of 3 sets/)).length).toBeGreaterThan(0)
-  await userEvent.click(screen.getByRole('button', { name: /^Log Dumbbell Bench Press/ }))
+  await userEvent.click(screen.getByRole('button', { name: /^Log Dumbbell Bench Press/i }))
   expect(select).toHaveBeenCalled()
   expect(onSession).toHaveBeenCalledTimes(1)
 })
@@ -44,7 +44,7 @@ test('shows done sets and a summary with a new record on finish', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Finish workout' }))
   expect(await screen.findByText('Workout complete')).toBeInTheDocument()
   expect(screen.getByText('Sets: 1')).toBeInTheDocument()
-  expect(screen.getByText(/Dumbbell Bench Press: best weight 25 kg/)).toBeInTheDocument()
+  expect(screen.getByText(/Dumbbell Bench Press: best weight 25 kg/i)).toBeInTheDocument()
   await waitFor(async () => expect((await db.sessions.toArray())[0].endedAt).toBeTruthy())
 })
 
