@@ -43,6 +43,8 @@ function validate(file: unknown): BackupFile {
   let total = 0
   // Backups made before the photo log existed have no photoNotes table: treat it as empty.
   if (tables.photoNotes === undefined) tables.photoNotes = []
+  // Likewise for the training tables added later.
+  for (const t of ['sessions', 'routines', 'programs']) if (tables[t] === undefined) tables[t] = []
   for (const name of ALL_TABLES) {
     const rows = tables[name]
     if (!Array.isArray(rows)) throw new BackupError(`The backup is missing the "${name}" table.`)

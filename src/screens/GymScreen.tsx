@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GymDb } from '../db/db'
-import { listExercises } from '../db/exerciseRepo'
+import { ensureExerciseForLib, listExercises } from '../db/exerciseRepo'
+import type { LibraryExercise } from '../data/libraryTypes'
+import { findByLibId, loadLibrary } from '../lib/library'
 import type { CardioEntry, Exercise, Profile, SetEntry } from '../db/types'
 import {
   addCardio,
@@ -103,6 +105,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const [voiceKind, setVoiceKind] = useState<'set' | 'exercise'>('set')
 
   const [exercises, setExercises] = useState<Exercise[]>([])
+  const [library, setLibrary] = useState<LibraryExercise[]>([])
   const [exerciseId, setExerciseId] = useState('')
   const [group, setGroup] = useState<GroupFilter>(loadGroup)
   const [sets, setSets] = useState<SetEntry[]>([])
@@ -135,6 +138,16 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     setSets(s)
     setCardio(c)
   }, [db, profile.id, date])
+
+  useEffect(() => {
+    let cancelled = false
+    loadLibrary().then((lib) => {
+      if (!cancelled) setLibrary(lib.filter((e) => e.group !== 'cardio'))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -202,19 +215,29 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const spoken = pending?.setNo
   const shownSetNo = spoken !== undefined && spoken >= 1 && spoken <= nextSetNo ? spoken : nextSetNo
 
+  /** A voice match may be a library exercise with no row yet: create it, then select it. */
+  async function chooseMatched(ex: Exercise) {
+    if (exercises.some((e) => e.id === ex.id)) return selectExercise(ex.id)
+    const entry = ex.libId ? findByLibId(library, ex.libId) : undefined
+    if (!entry) return
+    const row = await ensureExerciseForLib(db, entry)
+    setExercises(await listExercises(db))
+    selectExercise(row.id)
+  }
+
   async function sayExercise() {
     setInfo('')
     setVoiceKind('exercise')
     const text = await voice.listen()
     if (text === null) return
-    const m = matchExercise(text, strength)
+    const m = matchExercise(text, strength, library)
     if (!m) return voice.reject(text, "I couldn't match that exercise. Try again, or pick one from the list.")
     voice.close()
     if (m.alternatives.length) {
       setChoices([m.exercise, ...m.alternatives])
       setInfo('Did you mean one of these?')
     } else {
-      selectExercise(m.exercise.id)
+      void chooseMatched(m.exercise)
     }
   }
 
@@ -388,7 +411,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
         {choices.length > 0 && (
           <div className="chip-row">
             {choices.map((c) => (
-              <button key={c.id} type="button" onClick={() => selectExercise(c.id)}>{c.name}</button>
+              <button key={c.id} type="button" onClick={() => void chooseMatched(c)}>{c.name}</button>
             ))}
           </div>
         )}

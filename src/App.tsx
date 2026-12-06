@@ -4,7 +4,7 @@ import Splash from './components/Splash'
 import TabBar, { type TabId } from './components/TabBar'
 import { shouldRemindBackup } from './db/backup'
 import { openDb, type GymDb } from './db/db'
-import { seedExercises } from './db/exerciseRepo'
+import { prepareExercises } from './db/exerciseRepo'
 import { applyUpdate, useUpdateAvailable } from './lib/updater'
 import { getActiveProfile } from './db/profileRepo'
 import type { Profile } from './db/types'
@@ -34,7 +34,7 @@ export default function App({ db: injected, splash = false, privacy = false }: {
 
   useEffect(() => {
     let cancelled = false
-    seedExercises(db)
+    prepareExercises(db)
       .then(() => getActiveProfile(db))
       .then((p) => {
         if (!cancelled) setProfile(p)
@@ -47,7 +47,8 @@ export default function App({ db: injected, splash = false, privacy = false }: {
 
   /** After a backup restore: reload the profile and remount every screen. */
   const restored = useCallback(() => {
-    getActiveProfile(db)
+    prepareExercises(db)
+      .then(() => getActiveProfile(db))
       .then((p) => {
         setProfile(p)
         setGymDate(null)

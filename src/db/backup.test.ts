@@ -115,3 +115,28 @@ test('backup reminder logic', () => {
   expect(shouldRemindBackup(ago(13), now)).toBe(false)
   expect(shouldRemindBackup(ago(14), now)).toBe(true)
 })
+
+test('restores a backup that has no sessions, routines or programs', async () => {
+  const { db } = await populated()
+  const file = JSON.parse(JSON.stringify(await exportAll(db)))
+  delete file.tables.sessions
+  delete file.tables.routines
+  delete file.tables.programs
+  const target = fresh()
+  await importAll(target, file)
+  expect(await target.sessions.count()).toBe(0)
+  expect(await target.routines.count()).toBe(0)
+  expect(await target.programs.count()).toBe(0)
+  expect(await target.exercises.count()).toBe(await db.exercises.count())
+})
+
+test('round-trips sessions, routines and programs', async () => {
+  const { db, p } = await populated()
+  await db.sessions.add({ id: 's1', profileId: p.id, date: '2026-01-01', startedAt: '2026-01-01T10:00:00Z' })
+  await db.routines.add({ id: 'r1', profileId: p.id, name: 'Push', items: [{ libId: 'lib:bench-press', sets: 3, repsMin: 6, repsMax: 8 }], createdAt: 'a', updatedAt: 'a' })
+  await db.programs.add({ id: 'g1', profileId: p.id, name: 'P', weeks: 4, days: [{ week: 1, dayNo: 1, routineId: 'r1' }], currentPos: { week: 1, dayNo: 1 }, active: true })
+  const file = JSON.parse(JSON.stringify(await exportAll(db)))
+  const target = fresh()
+  await importAll(target, file)
+  expect(await snapshot(target)).toEqual(await snapshot(db))
+})

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { matchExercise } from './matchExercise'
 import { STARTER_EXERCISES } from '../data/exercises'
 import { SHARED_PROFILE_ID, type Exercise } from '../db/types'
+import type { LibraryExercise } from '../data/libraryTypes'
 
 const nameOf = (s: string, all: Exercise[] = STARTER_EXERCISES) => matchExercise(s, all)?.exercise.name
 
@@ -86,4 +87,51 @@ describe('matchExercise', () => {
     const tied = matchExercise('zed alpha curl', [c, a])!
     expect(tied.exercise.id).toBe('c')
   })
+})
+
+describe('matchExercise with the library', () => {
+  const lib = (libId: string, name: string, aliasList: string[] = []): LibraryExercise => ({
+    libId, name, group: 'chest', equipment: 'barbell', category: 'strength', level: 'beginner',
+    primary: [], secondary: [], steps: ['x'], tips: [], mistakes: [], aliases: aliasList, riskTags: [],
+  })
+  const row = (id: string, name: string, libId?: string): Exercise => ({ id, profileId: SHARED_PROFILE_ID, name, group: 'chest', custom: false, ...(libId ? { libId } : {}) })
+
+  it('matches an unused library exercise by name', () => {
+    const m = matchExercise('cable crossover', [], [lib('lib:cc', 'Cable Crossover')])!
+    expect(m.exercise).toMatchObject({ id: 'lib:cc', libId: 'lib:cc', name: 'Cable Crossover' })
+  })
+
+  it('matches by library alias', () => {
+    const m = matchExercise('skipping', [], [lib('lib:rope', 'Jump rope', ['skipping'])])!
+    expect(m.exercise.libId).toBe('lib:rope')
+  })
+
+  it('a linked starter and its library entry give one match with no duplicate alternative', () => {
+    const rows = [row('chest-bench', 'Flat barbell bench press', 'lib:bench')]
+    const m = matchExercise('barbell bench press', rows, [lib('lib:bench', 'Barbell Bench Press - Medium Grip', ['barbell bench press'])])!
+    expect(m.exercise.id).toBe('chest-bench')
+    expect(m.alternatives).toEqual([])
+  })
+
+  it('a row is matched through the alias of its linked library entry', () => {
+    const rows = [row('chest-bench', 'Flat barbell bench press', 'lib:bench')]
+    const m = matchExercise('medium grip bench press', rows, [lib('lib:bench', 'Barbell Bench Press - Medium Grip')])!
+    expect(m.exercise.id).toBe('chest-bench')
+  })
+
+  it('omitting the library behaves exactly as before', () => {
+    expect(matchExercise('banana', STARTER_EXERCISES)).toBeNull()
+    expect(matchExercise('incline dumbell press', STARTER_EXERCISES, [])?.exercise.name).toBe('Incline dumbbell press')
+  })
+})
+
+test('a library entry with the same name as an unlinked row is not a second candidate', () => {
+  const rows: Exercise[] = [{ id: 'legs-barbell-squat', profileId: SHARED_PROFILE_ID, name: 'Barbell squat', group: 'legs', custom: false }]
+  const entry: LibraryExercise = {
+    libId: 'lib:barbell-squat', name: 'Barbell Squat', group: 'legs', equipment: 'barbell', category: 'strength', level: 'beginner',
+    primary: [], secondary: [], steps: ['x'], tips: [], mistakes: [], aliases: [], riskTags: [],
+  }
+  const m = matchExercise('barbell squat', rows, [entry])!
+  expect(m.exercise.id).toBe('legs-barbell-squat')
+  expect(m.alternatives).toEqual([])
 })

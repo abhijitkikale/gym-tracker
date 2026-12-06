@@ -27,9 +27,46 @@ export interface Profile {
   walkKeepRunning?: boolean
   lastBackupAt?: string
   ranges?: Record<string, HealthyRange>
+  /** Set once the first-run wizard was done or skipped; existing profiles are treated as set up. */
+  onboarded?: boolean
+  fitnessGoals?: string[]
+  level?: 'beginner' | 'intermediate' | 'advanced'
+  daysPerWeek?: number
+  equipment?: string[]
+  injuries?: string[]
+  birthYear?: number
+  weeklyTarget?: number
+  theme?: 'dark' | 'light'
+  language?: string
+  reminders?: Record<string, unknown>
 }
 
-export type MuscleGroup = 'chest' | 'back' | 'shoulders' | 'biceps' | 'triceps' | 'legs' | 'cardio'
+export type MuscleGroup =
+  | 'chest'
+  | 'back'
+  | 'shoulders'
+  | 'biceps'
+  | 'triceps'
+  | 'legs'
+  | 'cardio'
+  | 'core'
+  | 'glutes'
+  | 'calves'
+  | 'forearms'
+
+export const MUSCLE_GROUPS: MuscleGroup[] = [
+  'chest',
+  'back',
+  'shoulders',
+  'biceps',
+  'triceps',
+  'legs',
+  'cardio',
+  'core',
+  'glutes',
+  'calves',
+  'forearms',
+]
 
 export interface Exercise {
   id: string
@@ -37,6 +74,8 @@ export interface Exercise {
   name: string
   group: MuscleGroup
   custom: boolean
+  /** Link to the bundled exercise library entry, when there is one. */
+  libId?: string
 }
 
 export interface Workout {
@@ -54,6 +93,78 @@ export interface SetEntry {
   setNo: number
   weightKg: number
   reps: number
+  sessionId?: string
+  warmup?: boolean
+  /** Rate of perceived exertion, 1 to 10. */
+  rpe?: number
+  note?: string
+  supersetGroup?: number
+  /** Id of the set this drop set follows. */
+  dropOf?: string
+  sample?: true
+}
+
+/** One workout as it happened. Older workouts have a `workouts` row but no session. */
+export interface Session {
+  id: string
+  profileId: string
+  date: string
+  startedAt: string
+  endedAt?: string
+  routineId?: string
+  name?: string
+  note?: string
+  sample?: true
+}
+
+/** libId when the exercise is in the library, otherwise its name; resolved to an Exercise row when used. */
+export interface RoutineItem {
+  libId?: string
+  exerciseId?: string
+  name?: string
+  sets: number
+  repsMin: number
+  repsMax: number
+  restSec?: number
+  note?: string
+  supersetGroup?: number
+}
+
+export interface Routine {
+  id: string
+  profileId: string
+  name: string
+  templateId?: string
+  items: RoutineItem[]
+  createdAt: string
+  updatedAt: string
+  sample?: true
+}
+
+export interface ProgramDay {
+  week: number
+  dayNo: number
+  routineId: string
+}
+
+export interface ProgramPhase {
+  name: string
+  fromWeek: number
+  toWeek: number
+}
+
+export interface Program {
+  id: string
+  profileId: string
+  name: string
+  templateId?: string
+  weeks: number
+  days: ProgramDay[]
+  phases?: ProgramPhase[]
+  startedOn?: string
+  currentPos: { week: number; dayNo: number }
+  active: boolean
+  sample?: true
 }
 
 export interface CardioEntry {
@@ -151,4 +262,7 @@ export const PROFILE_TABLES: string[] = [
   'healthReadings',
   'periods',
   'photoNotes',
+  'sessions',
+  'routines',
+  'programs',
 ]

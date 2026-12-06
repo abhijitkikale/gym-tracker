@@ -1,4 +1,6 @@
+import type { LibraryExercise } from '../data/libraryTypes'
 import type { Exercise } from '../db/types'
+import { SHARED_PROFILE_ID } from '../db/types'
 
 /**
  * Minimum score for a match to be returned.
@@ -57,6 +59,12 @@ function aliases(name: string): string[][] {
   return out.filter(Boolean).map(words)
 }
 
+/** Phrases a library exercise can be called: its name (with and without a " - variant" tail) and its aliases. */
+function libraryPhrases(entry: LibraryExercise): string[][] {
+  const names = [entry.name, entry.name.split(' - ')[0], ...entry.aliases]
+  return names.flatMap(aliases)
+}
+
 export interface ExerciseMatch {
   exercise: Exercise
   score: number
@@ -72,13 +80,27 @@ const MAX_ALTERNATIVES = 3
  * Ties are broken deterministically: higher score first, then the order of the `all` array
  * (the sort below is stable), never by name length.
  */
-export function matchExercise(spoken: string, all: Exercise[]): ExerciseMatch | null {
+export function matchExercise(spoken: string, all: Exercise[], library: LibraryExercise[] = []): ExerciseMatch | null {
   const said = words(normalise(spoken))
   if (!said.length) return null
+  const byLibId = new Map(library.map((l) => [l.libId, l]))
+  const linked = new Set(all.map((e) => e.libId).filter((x): x is string => !!x))
+  // Rows come first, then library entries that have no row yet (as virtual exercises).
+  const candidates: { exercise: Exercise; phrases: string[][] }[] = all.map((exercise) => {
+    const entry = exercise.libId ? byLibId.get(exercise.libId) : undefined
+    return { exercise, phrases: [...aliases(exercise.name), ...(entry ? libraryPhrases(entry) : [])] }
+  })
+  const rowNames = new Set(all.map((e) => normalise(e.name)))
+  for (const entry of library) {
+    // A row with the same name already stands for this entry, even if linking has not run yet.
+    if (linked.has(entry.libId) || rowNames.has(normalise(entry.name))) continue
+    const exercise: Exercise = { id: entry.libId, profileId: SHARED_PROFILE_ID, name: entry.name, group: entry.group, custom: false, libId: entry.libId }
+    candidates.push({ exercise, phrases: libraryPhrases(entry) })
+  }
   const scored: { exercise: Exercise; score: number }[] = []
-  for (const exercise of all) {
+  for (const { exercise, phrases } of candidates) {
     let score = 0
-    for (const candidate of aliases(exercise.name)) {
+    for (const candidate of phrases) {
       score = Math.max(score, 0.7 * coverage(said, candidate) + 0.3 * coverage(candidate, said))
     }
     if (score >= MATCH_THRESHOLD) scored.push({ exercise, score })

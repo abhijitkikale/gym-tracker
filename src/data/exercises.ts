@@ -64,6 +64,11 @@ const NAMES: Record<MuscleGroup, string[]> = {
     'Bulgarian split squat',
   ],
   cardio: ['Treadmill', 'Cycling', 'Rowing', 'Stair climber', 'Walking', 'Running'],
+  // Finer groups arrive with the bundled library; existing starters keep their old groups.
+  core: [],
+  glutes: [],
+  calves: [],
+  forearms: [],
 }
 
 const slug = (s: string): string =>

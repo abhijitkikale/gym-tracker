@@ -10,7 +10,10 @@ import type {
   PeriodEntry,
   PhotoNote,
   Profile,
+  Program,
+  Routine,
   SetEntry,
+  Session,
   Workout,
 } from './types'
 
@@ -32,6 +35,9 @@ export class GymDb extends Dexie {
   healthReadings!: Table<HealthReading, string>
   periods!: Table<PeriodEntry, string>
   photoNotes!: Table<PhotoNote, string>
+  sessions!: Table<Session, string>
+  routines!: Table<Routine, string>
+  programs!: Table<Program, string>
 
   constructor(name: string) {
     super(name)
@@ -50,6 +56,14 @@ export class GymDb extends Dexie {
     })
     // v2 adds the photo note table; existing tables and rows are untouched.
     this.version(2).stores({ photoNotes: 'id, profileId, [profileId+date]' })
+    // v3 adds training tables and indexes; existing rows are untouched.
+    this.version(3).stores({
+      exercises: 'id, profileId, group, libId',
+      sets: 'id, profileId, exerciseId, sessionId, [profileId+date]',
+      sessions: 'id, profileId, [profileId+date]',
+      routines: 'id, profileId',
+      programs: 'id, profileId',
+    })
   }
 }
 
