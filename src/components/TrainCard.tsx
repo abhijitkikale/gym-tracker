@@ -5,6 +5,7 @@ import { listSessions } from '../db/sessionRepo'
 import type { Profile, Routine } from '../db/types'
 import { toDateKey } from '../lib/dateKey'
 import { activeProgram, currentRoutineId } from '../db/programRepo'
+import { dayTypeLabel } from '../lib/dayTypes'
 import { nextRoutine, trainedDates, weekRow, weeksInARow, type WeekDay } from '../lib/weekStats'
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -14,10 +15,14 @@ interface Props {
   profile: Profile
   onStart: (routineId: string) => void
   onOpenRoutines?: () => void
+  /** Opens the logger with no routine. */
+  onFree?: () => void
+  onOpenProgress?: () => void
+  workedOut?: boolean
 }
 
 /** Week streak row and the "Next up" routine card for the Today screen. */
-export default function TrainCard({ db, profile, onStart, onOpenRoutines }: Props) {
+export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree, onOpenProgress, workedOut }: Props) {
   const [week, setWeek] = useState<WeekDay[]>([])
   const [streak, setStreak] = useState(0)
   const [next, setNext] = useState<Routine | undefined>()
@@ -59,13 +64,14 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines }: Prop
           ))}
         </ul>
       </section>
-      <section className="card" aria-label="Next up">
-        <h2>Next up</h2>
+      <section className="card" aria-label="Today's workout">
+        <h2>Today&apos;s workout</h2>
         {next ? (
           <>
             <p>
-              <strong>{next.name}</strong>
+              <strong>{next.dayType ? dayTypeLabel(next.dayType) : next.name}</strong>
             </p>
+            {next.dayType && <p className="muted">{next.name}</p>}
             <ul className="sheet-list">
               {items.map((it, i) => (
                 <li key={`${it.libId ?? it.name}-${i}`}>
@@ -84,13 +90,26 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines }: Prop
           </>
         ) : (
           <>
-            <p className="empty">Add a routine to see what is next.</p>
+            <p className="empty">No plan yet. Create one to see your workout here.</p>
             {onOpenRoutines && (
               <button type="button" onClick={onOpenRoutines}>
                 Browse routines
               </button>
             )}
           </>
+        )}
+        {workedOut !== undefined && (
+          <p className={workedOut ? 'empty empty-ok' : 'empty'}>{workedOut ? 'Workout logged today.' : 'No workout logged today.'}</p>
+        )}
+        {onFree && (
+          <button type="button" onClick={onFree}>
+            Log a free workout
+          </button>
+        )}
+        {onOpenProgress && (
+          <button type="button" className="link-btn" onClick={onOpenProgress}>
+            See progress
+          </button>
         )}
       </section>
     </>

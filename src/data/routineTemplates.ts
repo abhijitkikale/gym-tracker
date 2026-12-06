@@ -211,3 +211,44 @@ export const ROUTINE_TEMPLATES: RoutineTemplate[] = [
     ],
   },
 ]
+
+const cardioDay = (name: string, ...items: RoutineItem[]) => ({ name, items })
+const base = (id: string) => ROUTINE_TEMPLATES.find((t) => t.id === id)!
+/** Cardio items use the rep fields as minutes. */
+const withCardio = (from: string, t: Pick<RoutineTemplate, 'id' | 'name' | 'description' | 'why'>, extra: { name: string; items: RoutineItem[] }[]): RoutineTemplate => {
+  const b = base(from)
+  return { ...b, ...t, daysPerWeek: b.daysPerWeek + extra.length, routines: [...b.routines, ...extra] }
+}
+
+ROUTINE_TEMPLATES.push(
+  withCardio(
+    'ppl-3',
+    { id: 'ppl-cardio-4', name: 'Push / Pull / Legs + cardio, 4 days', description: 'Push, pull and legs plus one cardio day.', why: 'The strength split builds muscle while the cardio day looks after your heart and helps with fat loss.' },
+    [cardioDay('Cardio', it('cardio-cycle', 'Cycling', 1, 20, 30), it('cardio-walk', 'Walking', 1, 10, 15))],
+  ),
+  withCardio(
+    'upper-lower-4',
+    { id: 'upper-lower-cardio-5', name: 'Upper / Lower + cardio, 5 days', description: 'Two upper and two lower days plus one cardio day.', why: 'Four strength days train each muscle twice a week, and the fifth day adds steady cardio.' },
+    [cardioDay('Cardio', it('cardio-run', 'Running', 1, 20, 30), it('cardio-walk', 'Walking', 1, 10, 15))],
+  ),
+  withCardio(
+    'full-body-3',
+    { id: 'full-body-cardio-4', name: 'Full body + cardio, 4 days', description: 'Three full-body days plus one cardio day.', why: 'Full-body sessions are simple and balanced, and one cardio day adds fitness without taking much recovery.' },
+    [cardioDay('Cardio', it('cardio-elliptical', 'Elliptical', 1, 20, 30))],
+  ),
+  withCardio(
+    'full-body-3',
+    { id: 'fat-loss-5', name: 'Fat loss, 5 days', description: 'Three full-body days, one steady cardio day and one interval day.', why: 'Strength sessions keep your muscle while two cardio days raise the calories you burn each week.' },
+    [cardioDay('Steady cardio', it('cardio-walk', 'Walking', 1, 30, 45)), cardioDay('Intervals', it('cardio-hiit', 'HIIT', 1, 15, 20))],
+  ),
+  withCardio(
+    'home-dumbbell-3',
+    { id: 'home-cardio-4', name: 'Home dumbbells + cardio, 4 days', description: 'Three dumbbell days plus one cardio day, no gym needed.', why: 'Dumbbell workouts at home with a walk, run or skipping day to build stamina.' },
+    [cardioDay('Cardio', it('cardio-jump-rope', 'Jump rope', 1, 10, 15), it('cardio-walk', 'Walking', 1, 15, 20))],
+  ),
+  withCardio(
+    'home-dumbbell-3',
+    { id: 'home-cardio-5', name: 'Home fat loss, 5 days', description: 'Three dumbbell days plus two cardio days, no gym needed.', why: 'More cardio days for fat loss and stamina while keeping strength work at home.' },
+    [cardioDay('Steady cardio', it('cardio-walk', 'Walking', 1, 30, 45)), cardioDay('Intervals', it('cardio-hiit', 'HIIT', 1, 15, 20))],
+  ),
+)

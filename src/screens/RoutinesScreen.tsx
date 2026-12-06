@@ -5,6 +5,8 @@ import type { LibraryExercise } from '../data/libraryTypes'
 import type { GymDb } from '../db/db'
 import type { Profile, Program, Routine, RoutineItem } from '../db/types'
 import { blankRoutine, copyTemplate, deleteRoutine, listRoutines, saveRoutine } from '../db/routineRepo'
+import RoutineItemsEditor from '../components/RoutineItemsEditor'
+import PlanBuilderScreen from './PlanBuilderScreen'
 import RoutineGuideScreen from './RoutineGuideScreen'
 import { DAY_TYPES, dayTypeGroups, dayTypeLabel } from '../lib/dayTypes'
 import { updateProfile } from '../db/profileRepo'
@@ -35,6 +37,7 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
   const [showHelp, setShowHelp] = useState(false)
+  const [building, setBuilding] = useState(false)
   const [program, setProgram] = useState<Program | undefined>()
 
   const reload = useCallback(async () => {
@@ -81,13 +84,29 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
     }
   }
 
+  if (building) {
+    return (
+      <PlanBuilderScreen
+        db={db}
+        profile={profile}
+        onCancel={() => setBuilding(false)}
+        onDone={async (p) => {
+          onProfileChange?.(p)
+          setPlanName(p.planName ?? '')
+          setBuilding(false)
+          await reload()
+        }}
+      />
+    )
+  }
+
   if (showHelp) {
     return (
       <RoutineGuideScreen
         onBack={() => setShowHelp(false)}
         onCreate={() => {
           setShowHelp(false)
-          setEditing(blankRoutine(profile.id))
+          setBuilding(true)
         }}
       />
     )
@@ -123,48 +142,7 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
             ))}
           </select>
         </label>
-        <ul className="sheet-list">
-          {editing.items.map((it, i) => (
-            <li key={`${it.libId ?? it.name}-${i}`}>
-              <strong>{it.name ?? 'Exercise'}</strong>{' '}
-              <label>
-                Sets for {it.name}
-                <input inputMode="numeric" value={it.sets} onChange={(e) => patchItem(i, { sets: clampInt(e.target.value, 1, 20, it.sets) })} />
-              </label>{' '}
-              <label>
-                Min reps for {it.name}
-                <input inputMode="numeric" value={it.repsMin} onChange={(e) => { const v = clampInt(e.target.value, 1, 100, it.repsMin); patchItem(i, { repsMin: v, repsMax: Math.max(v, it.repsMax) }) }} />
-              </label>{' '}
-              <label>
-                Max reps for {it.name}
-                <input inputMode="numeric" value={it.repsMax} onChange={(e) => patchItem(i, { repsMax: Math.max(it.repsMin, clampInt(e.target.value, 1, 100, it.repsMax)) })} />
-              </label>{' '}
-              <button type="button" aria-label={`Move ${it.name} up`} onClick={() => move(i, -1)}>
-                Up
-              </button>{' '}
-              <button type="button" aria-label={`Move ${it.name} down`} onClick={() => move(i, 1)}>
-                Down
-              </button>{' '}
-              <button type="button" aria-label={`Remove ${it.name}`} onClick={() => setEditing({ ...editing, items: editing.items.filter((_, k) => k !== i) })}>
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-        {editing.items.length === 0 && <p className="muted">No exercises yet. Search below to add some.</p>}
-        <label>
-          Add exercise
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the library" />
-        </label>
-        <ul className="sheet-list">
-          {results.map((e) => (
-            <li key={e.libId}>
-              <button type="button" onClick={() => addExercise(e)}>
-                Add {e.name}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <RoutineItemsEditor db={db} items={editing.items} dayType={editing.dayType} lib={lib} onChange={(items) => setEditing({ ...editing, items })} />
         <button type="button" onClick={save}>
           Save routine
         </button>
@@ -263,8 +241,11 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
           </li>
         ))}
       </ul>
+      <button type="button" className="primary" onClick={() => setBuilding(true)}>
+        Create a plan
+      </button>{' '}
       <button type="button" onClick={() => setEditing(blankRoutine(profile.id))}>
-        Create a routine
+        Add a single day
       </button>
       <h2>Templates</h2>
       <ul className="sheet-list">

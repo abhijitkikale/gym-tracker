@@ -20,7 +20,7 @@ test('shows an empty state with a link to routines when there are none', async (
   const { db, profile } = await setup()
   const open = vi.fn()
   render(<TrainCard db={db} profile={profile} onStart={() => {}} onOpenRoutines={open} />)
-  expect(await screen.findByText(/Add a routine/)).toBeInTheDocument()
+  expect(await screen.findByText(/No plan yet/)).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: '0 week streak' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Browse routines' }))
   expect(open).toHaveBeenCalled()

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PrivacyScreen, privacyAccepted } from './components/PrivacyNotice'
 import Splash from './components/Splash'
 import TabBar, { type TabId } from './components/TabBar'
@@ -18,22 +18,26 @@ import WizardScreen from './screens/WizardScreen'
 import HelpSheet from './components/HelpSheet'
 import WelcomeGuide, { guideSeen, markGuideSeen } from './components/WelcomeGuide'
 import { needsWizard } from './lib/wizard'
+import { loadNav, NAV_MAX_AGE_MS, saveNav } from './lib/navState'
 import WalkScreen from './screens/WalkScreen'
 
 export default function App({ db: injected, splash = false, privacy = false, wizard = false }: { db?: GymDb; splash?: boolean; privacy?: boolean; wizard?: boolean } = {}) {
-  // Held in memory only: a new page load shows the splash again; tab switches never do.
-  const [splashUp, setSplashUp] = useState(splash)
+  // Production only: reopen on the screen the user left, if that was under 30 minutes ago.
+  const [resume] = useState(() => (wizard ? loadNav() : null))
+  // Held in memory only: a new page load shows the splash again (unless resuming); tab switches never do.
+  const [splashUp, setSplashUp] = useState(splash && !resume)
   // First-launch notice (also shown again when its version is raised); off by default for tests.
   const [privacyUp, setPrivacyUp] = useState(() => privacy && !privacyAccepted())
   const [db] = useState<GymDb>(() => injected ?? openDb())
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [tab, setTab] = useState<TabId>('today')
-  const [gymDate, setGymDate] = useState<string | null>(null)
+  const [tab, setTab] = useState<TabId>(resume?.tab ?? 'today')
+  const [gymDate, setGymDate] = useState<string | null>(resume?.gymDate ?? null)
   const [walkOpen, setWalkOpen] = useState(false)
   const [moreKey, setMoreKey] = useState(0)
-  const [moreView, setMoreView] = useState<'menu' | 'settings' | 'progress' | 'routines' | 'guide'>('menu')
+  const [moreView, setMoreView] = useState<'menu' | 'settings' | 'progress' | 'routines' | 'guide'>((resume?.moreView as 'menu') ?? 'menu')
   const [reloadKey, setReloadKey] = useState(0)
-  const [gymOpts, setGymOpts] = useState<GymOpen>({})
+  const [gymOpts, setGymOpts] = useState<GymOpen>(resume?.routineId ? { routineId: resume.routineId } : {})
+  const lastSaved = useRef(Date.now())
   const [reminderHidden, setReminderHidden] = useState(false)
   const [wizardUp, setWizardUp] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
@@ -137,6 +141,39 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
     setTab(t)
   }
 
+  // Remember the screen (and when) so closing and reopening returns here; after 30 minutes go back to Today.
+  const navRef = useRef({ tab, gymDate, routineId: gymOpts.routineId, moreView: moreTopic === 'more' ? 'menu' : moreTopic })
+  navRef.current = { tab, gymDate, routineId: gymOpts.routineId, moreView: moreTopic === 'more' ? 'menu' : moreTopic }
+  useEffect(() => {
+    if (!wizard) return
+    const save = () => {
+      saveNav(navRef.current)
+      lastSaved.current = Date.now()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') return save()
+      const age = Date.now() - lastSaved.current
+      if (age > NAV_MAX_AGE_MS) {
+        setWalkOpen(false)
+        setGymDate(null)
+        setMoreKey((k) => k + 1)
+        setMoreView('menu')
+        setTab('today')
+      }
+    }
+    save()
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', save)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', save)
+    }
+  }, [wizard])
+  useEffect(() => {
+    if (wizard) saveNav(navRef.current)
+    lastSaved.current = Date.now()
+  }, [wizard, tab, gymDate, gymOpts.routineId, moreTopic])
+
   const bgKind = tab === 'today' ? 'floor' : tab === 'calendar' ? (gymDate ? 'floor' : 'rack') : 'plates'
 
   return (
@@ -201,7 +238,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           tab === 'calendar' &&
           profile &&
           (gymDate ? (
-            <GymScreen db={db} profile={profile} date={gymDate} onBack={() => setGymDate(null)} onOpenWalk={() => setWalkOpen(true)} open={gymOpts} />
+            <GymScreen db={db} profile={profile} date={gymDate} onBack={() => setGymDate(null)} onOpenWalk={() => setWalkOpen(true)} open={gymOpts} onRoutineChange={(id) => setGymOpts((o) => (o.routineId === id ? o : { ...o, routineId: id }))} />
           ) : (
             <CalendarScreen db={db} profileId={profile.id} onOpenDate={openGym} />
           ))}

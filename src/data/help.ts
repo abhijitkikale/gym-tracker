@@ -10,8 +10,8 @@ export const HELP: Record<string, HelpTopic> = {
     steps: [
       'The ring shows calories eaten today. Tap a tile to log water, sleep, steps or mood.',
       'The week streak shows which days you trained and how many weeks in a row you hit your weekly target.',
-      'Next up shows your next routine or program day. Tap Start workout to begin it.',
-      'Open gym mode logs any exercise without a routine. Start a walk tracks distance with GPS.',
+      "Today's workout shows the type of day (Push, Pull, Legs...) and its exercises. Tap Start workout to begin it.",
+      'Log a free workout lets you log any exercise without a plan. Start a walk tracks distance with GPS.',
       'Weight and food are logged further down the page.',
     ],
   },
@@ -67,7 +67,9 @@ export const HELP: Record<string, HelpTopic> = {
     steps: [
       'At the top, name your plan and write your goal, for example Reach 80 kg. It is shown above your days in Gym mode.',
       'A routine is one training day (Push, Pull, Legs...): a list of exercises with sets and rep ranges.',
-      'To create one: tap Create a routine, type a name, pick a Day type (Push, Pull, Legs, Cardio and so on), then search for exercises and tap Add. Set the sets and rep range for each one, use Up and Down to reorder, then tap Save routine.',
+      'To create a plan: tap Create a plan, name it, choose how many weeks and how many days per week, pick the type of each day (Push, Pull, Legs, Cardio and so on), then add exercises to each day with the sets and the minimum and maximum reps. Tap Save plan on the last day.',
+      'Add a single day creates one extra routine on its own.',
+      'If an exercise is missing, use Can\'t find it? Add your own exercise.',
       'Tap How to create a routine on the Routines page for a full step-by-step page with an example.',
       'Or tap Add to my routines on a template and edit it.',
       'Start as a program lays a template over 8 weeks. Each time you finish the day it expects, the program moves on.',

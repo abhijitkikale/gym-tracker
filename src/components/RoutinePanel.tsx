@@ -4,12 +4,13 @@ import { ensureExerciseForLib } from '../db/exerciseRepo'
 import { listRoutines, resolveRoutineItems, type ResolvedItem } from '../db/routineRepo'
 import { advanceProgram } from '../db/programRepo'
 import { finishSession, startSession } from '../db/sessionRepo'
-import type { Profile, Routine, Session, SetEntry } from '../db/types'
+import type { CardioEntry, Exercise, Profile, Routine, Session, SetEntry } from '../db/types'
 import type { LibraryExercise } from '../data/libraryTypes'
 import { loadLibrary, searchLibrary } from '../lib/library'
 import { parsePositive } from '../lib/validate'
 import { progressionHint } from '../lib/plates'
-import { addSet, deleteSet, lastTime } from '../db/workoutRepo'
+import MissingExercise from './MissingExercise'
+import { addCardio, addSet, deleteSet, lastTime } from '../db/workoutRepo'
 import { newRecords, volumeKg, type NewRecord } from '../lib/summary'
 import { displayToKg, kgToDisplay } from '../lib/units'
 
@@ -20,6 +21,8 @@ interface Props {
   date: string
   /** The day's logged sets, kept current by the Gym screen. */
   sets: SetEntry[]
+  /** The day's logged cardio, kept current by the Gym screen. */
+  cardio?: CardioEntry[]
   /** Optional: select an exercise in the manual logger. */
   onSelectExercise?: (exerciseId: string) => void
   /** Called after a set was logged or removed, so the Gym screen reloads the day's sets. */
@@ -41,7 +44,7 @@ interface Summary {
 const r1 = (n: number) => Math.round(n * 10) / 10
 
 /** The routine's exercise list with progress, and the finish summary. */
-export default function RoutinePanel({ db, profile, routineId, date, sets, onChanged, onChangeRoutine, onSession, onExercisesChanged }: Props) {
+export default function RoutinePanel({ db, profile, routineId, date, sets, cardio = [], onChanged, onChangeRoutine, onSession, onExercisesChanged }: Props) {
   const [routine, setRoutine] = useState<Routine | null | undefined>(undefined)
   const [items, setItems] = useState<ResolvedItem[]>([])
   const [session, setSession] = useState<Session | null>(null)
@@ -56,6 +59,8 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onCha
   const [lib, setLib] = useState<LibraryExercise[]>([])
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
+  const [mins, setMins] = useState<Record<string, string>>({})
+  const [missing, setMissing] = useState(false)
   const unit = profile.weightUnit
 
   useEffect(() => {
@@ -145,6 +150,23 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onCha
     })
     onChanged?.()
     return true
+  }
+  const saveCardio = async (it: ResolvedItem) => {
+    if (!it.exercise) return
+    const raw = mins[it.exercise.id] ?? String(it.item.repsMin)
+    const m = parsePositive(raw, 1000)
+    if (m === null) {
+      setError(`${it.name}: enter the minutes (more than 0).`)
+      return
+    }
+    setError('')
+    await addCardio(db, profile.id, date, it.exercise.id, { minutes: m })
+    onChanged?.()
+  }
+  const addMissing = async (row: Exercise) => {
+    setExtra((x) => (allItems.some((i) => i.exercise?.id === row.id) ? x : [...x, { item: { name: row.name, sets: 3, repsMin: 8, repsMax: 12 }, exercise: row, name: row.name }]))
+    setMissing(false)
+    onExercisesChanged?.()
   }
   const untick = async (setId: string) => {
     await deleteSet(db, setId)
@@ -264,6 +286,30 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onCha
             </div>
           )
         }
+        if (id && it.exercise?.group === 'cardio') {
+          const doneC = cardio.filter((c) => c.exerciseId === id)
+          return (
+            <div key={`${it.name}-${i}`} className="ws-item" role="group" aria-label={it.name}>
+              <div className="ws-head">
+                <strong>{it.name}</strong> <span className="muted">{it.item.repsMin} min planned</span>
+              </div>
+              {doneC.map((c) => (
+                <p key={c.id} className="empty-ok">Saved: {c.minutes ?? 0} min</p>
+              ))}
+              <div className="ws-row ws-cardio">
+                <input
+                  inputMode="numeric"
+                  aria-label={`Minutes for ${it.name}`}
+                  value={mins[id] ?? String(it.item.repsMin)}
+                  onChange={(e) => setMins((m) => ({ ...m, [id]: e.target.value }))}
+                />
+                <button type="button" className="ws-save" aria-label={`Save ${it.name}`} onClick={() => void saveCardio(it)}>
+                  Save
+                </button>
+              </div>
+            </div>
+          )
+        }
         const logged = id ? loggedFor(id) : []
         const target = Math.max(1, it.item.sets + (id ? delta[id] ?? 0 : 0))
         const rows = Math.max(target, logged.length)
@@ -284,7 +330,8 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onCha
                   <span>Set</span>
                   <span>Weight ({unit})</span>
                   <span>Reps</span>
-                  <span>Done</span>
+                  <span>Tick</span>
+                  <span>Save</span>
                 </div>
                 {Array.from({ length: rows }, (_, row) => {
                   const done = logged[row]
@@ -315,6 +362,15 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onCha
                         disabled={!done && !isNext}
                         onChange={() => (done ? void untick(done.id) : void logNext(it))}
                       />
+                      <button
+                        type="button"
+                        className={`ws-save${done ? ' saved' : ''}`}
+                        aria-label={done ? `Undo save ${it.name} set ${row + 1}` : `Save ${it.name} set ${row + 1}`}
+                        disabled={!done && !isNext}
+                        onClick={() => (done ? void untick(done.id) : void logNext(it))}
+                      >
+                        {done ? 'Saved' : 'Save'}
+                      </button>
                     </div>
                   )
                 })}
@@ -347,6 +403,11 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, onCha
         Add another exercise today
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" />
       </label>
+      {q.trim() && results.length === 0 && <p className="muted hint">No match for that name.</p>}
+      <button type="button" className="link-btn" onClick={() => setMissing((v) => !v)}>
+        Can&apos;t find it? Add your own exercise
+      </button>
+      {missing && <MissingExercise db={db} lib={lib} initialName={q} onCreated={(e) => void addMissing(e)} />}
       <ul className="sheet-list">
         {results.map((e) => (
           <li key={e.libId}>

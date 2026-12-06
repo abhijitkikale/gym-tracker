@@ -136,7 +136,7 @@ test('mood toggles and clears on second tap', async () => {
 test('workout card opens gym mode for today', async () => {
   const onOpenGym = vi.fn()
   await setup({ onOpenGym })
-  await userEvent.click(screen.getByRole('button', { name: 'Open gym mode' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Log a free workout' }))
   expect(onOpenGym).toHaveBeenCalledWith(today())
 })
 
@@ -200,7 +200,7 @@ describe('midnight rollover', () => {
   test('the workout card opens the new date', async () => {
     const { onOpenGym } = await openAt(new Date(2026, 10, 1, 23, 58))
     pastMidnight()
-    await user().click(screen.getByRole('button', { name: 'Open gym mode' }))
+    await user().click(screen.getByRole('button', { name: 'Log a free workout' }))
     expect(onOpenGym).toHaveBeenCalledWith('2026-11-02')
   })
 })

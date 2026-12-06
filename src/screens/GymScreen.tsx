@@ -59,6 +59,8 @@ interface Props {
   onOpenWalk?: () => void
   /** Optional start instructions (an exercise to select, a routine to run). */
   open?: GymOpen
+  /** Reports the routine being done, so the app can reopen on it. */
+  onRoutineChange?: (routineId: string | undefined) => void
   /** Injectable for tests; defaults to the Web Speech engine. */
   engine?: SpeechEngine
 }
@@ -107,7 +109,7 @@ function validateSet(
   return { weightKg, reps: r }
 }
 
-export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engine, open }: Props) {
+export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engine, open, onRoutineChange }: Props) {
   const speech = useMemo(() => engine ?? createWebSpeechEngine(), [engine])
   const micAvailable = speech.isAvailable()
   const unit = profile.weightUnit
@@ -126,6 +128,9 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const [saveType, setSaveType] = useState('')
   const [routines, setRoutines] = useState<Routine[]>([])
   const [routineId, setRoutineId] = useState<string | undefined>(open?.routineId)
+  useEffect(() => {
+    onRoutineChange?.(routineId)
+  }, [routineId]) // eslint-disable-line react-hooks/exhaustive-deps
   const [showGuide, setShowGuide] = useState(false)
   const [exerciseId, setExerciseId] = useState('')
   const [group, setGroup] = useState<GroupFilter>(loadGroup)
@@ -463,6 +468,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
           profile={profile}
           routineId={routineId}
           date={date}
+          cardio={cardio}
           sets={sets}
           onChanged={() => void reload()}
           onChangeRoutine={setRoutineId}

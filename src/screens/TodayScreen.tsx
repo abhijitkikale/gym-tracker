@@ -471,22 +471,10 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
         profile={profile}
         onStart={(routineId) => onOpenGym(toDateKey(new Date()), { routineId })}
         onOpenRoutines={onOpenRoutines}
+        onFree={() => onOpenGym(toDateKey(new Date()))}
+        onOpenProgress={onOpenProgress}
+        workedOut={workedOut}
       />
-
-      <section className="card" aria-label="Workout">
-        <h2><Icon name="dumbbell" size={18} /> Today&apos;s workout</h2>
-        <p className={workedOut ? 'empty empty-ok' : 'empty'}>
-          {workedOut ? 'Workout logged today. Keep going or review it.' : 'No workout logged today. Tap to start.'}
-        </p>
-        <button type="button" className="primary" onClick={() => onOpenGym(toDateKey(new Date()))}>
-          Open gym mode
-        </button>
-        {onOpenProgress && (
-          <button type="button" className="link-btn" onClick={onOpenProgress}>
-            See progress
-          </button>
-        )}
-      </section>
 
       {onOpenWalk && (
         <section className="card" aria-label="Walk tracker">

@@ -6,34 +6,31 @@ export default function RoutineGuideScreen({ onBack, onCreate }: { onBack: () =>
         Back
       </button>
       <h1>How to create a routine</h1>
-      <p className="muted">A routine is a saved workout. Make it once, then start it any day with one tap.</p>
+      <p className="muted">A plan is your weeks of training: a few days, each with its own exercises. Make it once, then start any day with one tap.</p>
 
       <section className="card">
         <h2>Step by step</h2>
         <ol>
           <li>
-            <strong>Open Routines.</strong> Go to More, then Routines. You can also tap Save as routine in Gym mode to turn a workout you just did into a routine.
+            <strong>Open Routines.</strong> Go to More, then Routines, and tap Create a plan. (In Gym mode, Save as routine turns a workout you just did into one day.)
           </li>
           <li>
-            <strong>Tap Create a routine.</strong> A new, empty routine opens.
+            <strong>Name your plan.</strong> For example &quot;Summer plan&quot;. Then choose how many weeks it runs and how many days you train each week.
           </li>
           <li>
-            <strong>Name it.</strong> Use something you will recognise, such as &quot;Push day&quot; or &quot;Home workout&quot;.
+            <strong>Pick each day.</strong> Choose Push, Pull, Legs, Upper body, Lower body, Full body, Cardio or Other for every day of the week.
           </li>
           <li>
-            <strong>Pick a day type.</strong> Choose Push, Pull, Legs, Upper body, Lower body, Full body, Cardio or Other. The exercise suggestions then match that day.
+            <strong>Add exercises to each day.</strong> Search by name (for example &quot;bench&quot;) and tap Add. If an exercise is missing, tap Can&apos;t find it? Add your own exercise.
           </li>
           <li>
-            <strong>Add exercises.</strong> Type a name in Add exercise (for example &quot;bench&quot;) and tap Add next to the exercise you want. Repeat for each exercise.
+            <strong>Set sets and reps.</strong> For each exercise enter the sets and the minimum and maximum reps (for cardio, minutes). Use Up and Down to reorder and Remove to delete.
           </li>
           <li>
-            <strong>Set sets and reps.</strong> For each exercise, enter the number of sets and the minimum and maximum reps (for example 3 sets of 8 to 12).
+            <strong>Go through each day.</strong> Tap Next to move to the next day. On the last day tap Save plan.
           </li>
           <li>
-            <strong>Put them in order.</strong> Use Up and Down to move an exercise. Use Remove to delete one.
-          </li>
-          <li>
-            <strong>Tap Save routine.</strong> It now appears under My routines and in Gym mode.
+            <strong>Start training.</strong> Your plan becomes the active program and its days are listed in Gym mode and on Today.
           </li>
         </ol>
       </section>
@@ -51,7 +48,7 @@ export default function RoutineGuideScreen({ onBack, onCreate }: { onBack: () =>
       <section className="card">
         <h2>Using your routine</h2>
         <ul>
-          <li>Tap Start next to a routine, here, on Today (Next up) or in Gym mode.</li>
+          <li>Tap Start next to a routine, here, on Today or in Gym mode.</li>
           <li>Tap Log next to an exercise, enter weight and reps, and tap Add set. The list shows how many sets you have done.</li>
           <li>When you are done, tap Finish workout to see your time, volume and new records.</li>
           <li>Edit a routine any time with Edit. Your logged workouts are not changed.</li>
@@ -65,7 +62,7 @@ export default function RoutineGuideScreen({ onBack, onCreate }: { onBack: () =>
 
       {onCreate && (
         <button type="button" className="primary" onClick={onCreate}>
-          Create a routine now
+          Create a plan now
         </button>
       )}
     </section>

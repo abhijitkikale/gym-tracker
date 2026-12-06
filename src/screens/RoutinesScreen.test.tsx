@@ -25,7 +25,7 @@ test('copying a template adds its days to my routines', async () => {
 
 test('create a routine, add an exercise from the library and save it', async () => {
   const { db, profile } = await setup()
-  await userEvent.click(screen.getByRole('button', { name: 'Create a routine' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Add a single day' }))
   await userEvent.clear(screen.getByLabelText('Routine name'))
   await userEvent.type(screen.getByLabelText('Routine name'), 'Arms')
   await userEvent.type(screen.getByLabelText('Add exercise'), 'hammer curls')
@@ -65,8 +65,8 @@ test('the how-to page opens, and its button starts a new routine', async () => {
   await setup()
   await userEvent.click(screen.getByRole('button', { name: 'How to create a routine' }))
   expect(await screen.findByText('Example: Push day')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Create a routine now' }))
-  expect(await screen.findByRole('heading', { name: 'Edit routine' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Create a plan now' }))
+  expect(await screen.findByRole('heading', { name: 'Create your plan' })).toBeInTheDocument()
 })
 
 test('the plan name and goal are saved and shown above the routines in Gym mode', async () => {

@@ -20,6 +20,10 @@ export const GOALS = [
   { id: 'muscle', label: 'Build muscle' },
   { id: 'fat_loss', label: 'Lose fat' },
   { id: 'fitness', label: 'General fitness' },
+  { id: 'endurance', label: 'Improve stamina' },
+  { id: 'weight_gain', label: 'Gain weight' },
+  { id: 'flexibility', label: 'Stay flexible and mobile' },
+  { id: 'health', label: 'Stay healthy' },
 ]
 export const EQUIPMENT = [
   { id: 'gym', label: 'Full gym' },
@@ -55,6 +59,45 @@ export function recommendTemplate(a: Answers): Recommendation {
     return { templateId: 'ppl-3', reason: 'Three days fit push, pull and legs, with each session focused on a few muscles.' }
   }
   return { templateId: 'full-body-3', reason: 'Three full-body days a week is a simple, balanced plan.' }
+}
+
+const CARDIO_VARIANT: Record<string, string> = {
+  'ppl-3': 'ppl-cardio-4',
+  'upper-lower-4': 'upper-lower-cardio-5',
+  'full-body-3': 'full-body-cardio-4',
+  'beginner-machines-3': 'full-body-cardio-4',
+  'home-dumbbell-3': 'home-cardio-4',
+}
+const ALT: Record<string, string> = {
+  'ppl-3': 'full-body-3',
+  'upper-lower-4': 'ppl-cardio-4',
+  'full-body-3': 'ppl-3',
+  'beginner-machines-3': 'full-body-3',
+  'home-dumbbell-3': 'home-cardio-5',
+}
+
+/** Three different plans to choose from: the best fit, one with cardio, and another way to split the week. */
+export function recommendTemplates(a: Answers): Recommendation[] {
+  const best = recommendTemplate(a)
+  const home = !!a.equipment?.length && !a.equipment.includes('gym')
+  const wantsCardio = !!a.fitnessGoals?.some((g) => ['fat_loss', 'endurance', 'fitness', 'health'].includes(g))
+  const out: Recommendation[] = [best]
+  const add = (id: string | undefined, reason: string) => {
+    if (id && !out.some((o) => o.templateId === id)) out.push({ templateId: id, reason })
+  }
+  const lossId = a.fitnessGoals?.includes('fat_loss') ? (home ? 'home-cardio-5' : 'fat-loss-5') : undefined
+  const cardioId = CARDIO_VARIANT[best.templateId]
+  if (wantsCardio) {
+    add(lossId, 'Built around fat loss: strength days plus two cardio days.')
+    add(cardioId, 'Adds a cardio day for stamina and heart health.')
+  } else {
+    add(cardioId, 'The same plan with a cardio day added.')
+    add(lossId, 'Built around fat loss: strength days plus two cardio days.')
+  }
+  add(ALT[best.templateId], 'A different way to split your week if you prefer it.')
+  add(home ? 'home-cardio-5' : 'full-body-3', 'Another option to compare.')
+  add(home ? 'home-dumbbell-3' : 'ppl-3', 'Another option to compare.')
+  return out.slice(0, 3)
 }
 
 /** The wizard is for new profiles only: never for one that was done or skipped, or that already holds data. */

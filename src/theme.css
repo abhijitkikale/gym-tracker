@@ -1,3 +1,6 @@
+html { color-scheme: dark; }
+option, optgroup { background: var(--card); color: var(--text); }
+
 :root {
   --bg: #040406;
   --red: #e5242b;
@@ -883,12 +886,19 @@ html[data-theme='light'] .rep-panel { background: #ffffff; }
 /* Workout sheet: prefilled sets with a tick */
 .ws-item { padding: 10px 0; border-top: 1px solid var(--border); }
 .ws-item:first-of-type { border-top: 0; }
-.ws-row { display: grid; grid-template-columns: 1.6rem 1fr 1fr 48px; gap: 8px; align-items: center; margin: 6px 0; }
+.ws-row { display: grid; grid-template-columns: 1.4rem 1fr 1fr 28px 64px; gap: 8px; align-items: center; margin: 6px 0; }
 .ws-row input:not([type='checkbox']) { width: 100%; min-width: 0; text-align: center; font-weight: 700; }
 .ws-row.done input:not([type='checkbox']) { opacity: 0.65; }
 .ws-no { color: var(--muted); text-align: center; font-weight: 700; }
-.ws-tick { width: 32px; height: 32px; justify-self: center; accent-color: var(--red); }
+.ws-tick { width: 24px; height: 24px; justify-self: center; accent-color: var(--red); }
+.ws-save { min-height: 40px; padding: 0 8px; font-size: 0.8125rem; }
+.ws-save.saved { color: var(--text); opacity: 0.8; }
+.ws-cardio { grid-template-columns: 1fr 72px; }
 .ws-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .ws-actions button { min-height: 44px; font-size: 0.875rem; }
 .ws-skipped { opacity: 0.7; }
 .ws-headrow { margin: 4px 0 0; color: var(--muted); font-size: 0.75rem; text-align: center; font-weight: 700; }
+
+/* Selected choice chips get a tick so multi-select is obvious */
+.chip-row button[aria-pressed='true']::before { content: '¹3 a0'; }
+html[data-theme='light'] .empty-ok { color: #15803d; }

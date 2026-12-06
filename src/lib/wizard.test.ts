@@ -20,3 +20,17 @@ test('height and weight limits', () => {
   expect(validWeightKg(80)).toBe(true)
   expect(validWeightKg(-5)).toBe(false)
 })
+
+import { ROUTINE_TEMPLATES } from '../data/routineTemplates'
+import { recommendTemplates } from './wizard'
+
+test('always offers three different plans that exist, including a cardio one', () => {
+  for (const a of [{}, { equipment: ['home'] }, { equipment: ['gym'], daysPerWeek: 5, level: 'advanced' as const, fitnessGoals: ['fat_loss'] }, { equipment: ['gym'], daysPerWeek: 2 }]) {
+    const r = recommendTemplates(a)
+    expect(r).toHaveLength(3)
+    expect(new Set(r.map((x) => x.templateId)).size).toBe(3)
+    for (const x of r) expect(ROUTINE_TEMPLATES.some((t) => t.id === x.templateId)).toBe(true)
+    expect(r.some((x) => /cardio|fat-loss/.test(x.templateId))).toBe(true)
+  }
+  expect(recommendTemplates({ equipment: ['home'] }).every((x) => x.templateId.startsWith('home'))).toBe(true)
+})

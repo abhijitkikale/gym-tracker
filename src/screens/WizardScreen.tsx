@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ROUTINE_TEMPLATES } from '../data/routineTemplates'
 import { addReading } from '../db/bodyRepo'
 import type { GymDb } from '../db/db'
+import PlanBuilderScreen from './PlanBuilderScreen'
 import { startProgram } from '../db/programRepo'
 import { updateProfile } from '../db/profileRepo'
 import type { Profile } from '../db/types'
@@ -11,7 +12,7 @@ import {
   EQUIPMENT,
   GOALS,
   INJURY_OPTIONS,
-  recommendTemplate,
+  recommendTemplates,
   validHeightCm,
   validWeightKg,
   type Answers,
@@ -52,8 +53,9 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
   const [weight, setWeight] = useState('')
   const [error, setError] = useState('')
   const step: Step = STEPS[i]
-  const rec = recommendTemplate(a)
-  const template = ROUTINE_TEMPLATES.find((t) => t.id === rec.templateId)
+  const options = recommendTemplates(a)
+  const [building, setBuilding] = useState(false)
+  const [saved, setSaved] = useState<Profile | null>(null)
 
   const go = (d: 1 | -1) => {
     setError('')
@@ -86,7 +88,7 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
     go(1)
   }
 
-  const save = async (withProgram: boolean) => {
+  const saveProfile = async (): Promise<Profile> => {
     const p = await updateProfile(db, {
       ...(a.name ? { name: a.name } : {}),
       ...(a.sex ? { sex: a.sex } : {}),
@@ -102,8 +104,19 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
       onboarded: true,
     })
     if (a.weightKg) await addReading(db, p.id, 'weight', toDateKey(new Date()), a.weightKg)
-    if (withProgram) await startProgram(db, p.id, rec.templateId)
+    return p
+  }
+
+  /** Saves the answers, then starts the chosen plan (or none). */
+  const save = async (templateId?: string) => {
+    const p = await saveProfile()
+    if (templateId) await startProgram(db, p.id, templateId)
     onDone(p)
+  }
+
+  const buildOwn = async () => {
+    setSaved(await saveProfile())
+    setBuilding(true)
   }
 
   const skip = async () => onDone(await updateProfile(db, { onboarded: true }))
@@ -113,6 +126,8 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
       {label}
     </button>
   )
+
+  if (building && saved) return <PlanBuilderScreen db={db} profile={saved} onCancel={() => setBuilding(false)} onDone={onDone} />
 
   return (
     <section className="gym wizard" aria-label="Set-up guide">
@@ -186,7 +201,7 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
       {step === 'goals' && (
         <>
           <h1>Your goals</h1>
-          <p className="muted">Pick any that apply.</p>
+          <p className="muted">Pick all that apply. Tap again to remove one.</p>
           <div className="chip-row">{GOALS.map((g) => choice(g.label, !!a.fitnessGoals?.includes(g.id), () => setA({ ...a, fitnessGoals: toggle(a.fitnessGoals, g.id) })))}</div>
         </>
       )}
@@ -220,20 +235,38 @@ export default function WizardScreen({ db, profile, onDone }: Props) {
           <div className="chip-row">{INJURY_OPTIONS.map((x) => choice(x.label, !!a.injuries?.includes(x.id), () => setA({ ...a, injuries: toggle(a.injuries, x.id) })))}</div>
         </>
       )}
-      {step === 'result' && template && (
+      {step === 'result' && (
         <>
-          <h1>Your suggested plan</h1>
+          <h1>Choose your plan</h1>
+          <p className="muted">Three plans that fit your answers. Pick one, build your own, or skip for now.</p>
+          {options.map((o) => {
+            const t = ROUTINE_TEMPLATES.find((x) => x.id === o.templateId)
+            if (!t) return null
+            return (
+              <div key={o.templateId} className="card" aria-label={t.name}>
+                <h2>{t.name}</h2>
+                <p>{t.description}</p>
+                <p className="muted">Why: {o.reason}</p>
+                <ul>
+                  {t.routines.map((r) => (
+                    <li key={r.name}>{r.name}</li>
+                  ))}
+                </ul>
+                <button type="button" className="primary" aria-label={`Choose ${t.name}`} onClick={() => void save(o.templateId)}>
+                  Choose this plan
+                </button>
+              </div>
+            )
+          })}
           <div className="card">
-            <h2>{template.name}</h2>
-            <p>{template.description}</p>
-            <p className="muted">Why this plan: {rec.reason}</p>
+            <h2>Or do it your way</h2>
+            <button type="button" onClick={() => void buildOwn()}>
+              Create my own plan
+            </button>{' '}
+            <button type="button" onClick={() => void save()}>
+              Skip, no plan for now
+            </button>
           </div>
-          <button type="button" className="primary" onClick={() => void save(true)}>
-            Add as my program
-          </button>
-          <button type="button" onClick={() => void save(false)}>
-            Finish without a plan
-          </button>
         </>
       )}
       {error && (
