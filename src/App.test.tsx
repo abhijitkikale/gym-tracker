@@ -66,7 +66,10 @@ test('Walk or run in gym mode opens the tracker and Back returns to gym mode', a
 })
 
 describe('first-launch privacy screen', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('gym.installAsked', '1')
+  })
 
   test('shows after the splash, needs I understand, then is remembered', async () => {
     const { unmount } = render(<App db={new GymDb(`t-${newId()}`)} splash privacy />)
@@ -95,6 +98,8 @@ describe('first-launch privacy screen', () => {
     expect(screen.queryByRole('dialog', { name: 'Your data stays on your phone' })).toBeNull()
   })
 })
+
+beforeEach(() => localStorage.setItem('gym.installAsked', '1'))
 
 test('a new profile sees the set-up guide, and skipping lands on Today; existing data skips it', async () => {
   render(<App wizard db={new GymDb(`t-${newId()}`)} />)
@@ -148,4 +153,20 @@ test('Reset all data needs DELETE typed, then deletes everything and offers the 
   await userEvent.click(go)
   expect(await screen.findByRole('region', { name: 'Set-up guide' })).toBeInTheDocument()
   expect(await db.workouts.count()).toBe(0)
+})
+
+test('the first open offers the home-screen install before anything else, and asks only once', async () => {
+  localStorage.removeItem('gym.installAsked')
+  const db = new GymDb(`t-${newId()}`)
+  await db.workouts.add({ id: newId(), profileId: 'p', date: '2026-01-01' })
+  const { unmount } = render(<App wizard db={db} />)
+  const dlg = await screen.findByRole('dialog', { name: 'Add to home screen' })
+  expect(screen.queryByRole('dialog', { name: 'Welcome guide' })).not.toBeInTheDocument()
+  await userEvent.click(within(dlg).getByRole('button', { name: 'Computer or other' }))
+  await userEvent.click(within(dlg).getByRole('button', { name: 'Continue in the browser' }))
+  expect(await screen.findByRole('dialog', { name: 'Welcome guide' })).toBeInTheDocument()
+  unmount()
+  render(<App wizard db={db} />)
+  expect(await screen.findByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
+  expect(screen.queryByRole('dialog', { name: 'Add to home screen' })).not.toBeInTheDocument()
 })

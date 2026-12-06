@@ -19,6 +19,8 @@ import HelpSheet from './components/HelpSheet'
 import WelcomeGuide, { guideSeen, markGuideSeen } from './components/WelcomeGuide'
 import { needsWizard } from './lib/wizard'
 import { loadNav, NAV_MAX_AGE_MS, saveNav } from './lib/navState'
+import InstallChooser, { installAsked } from './components/InstallChooser'
+import { currentInstallKind } from './lib/install'
 import WalkScreen from './screens/WalkScreen'
 
 export default function App({ db: injected, splash = false, privacy = false, wizard = false }: { db?: GymDb; splash?: boolean; privacy?: boolean; wizard?: boolean } = {}) {
@@ -40,6 +42,8 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
   const lastSaved = useRef(Date.now())
   const [reminderHidden, setReminderHidden] = useState(false)
   const [wizardUp, setWizardUp] = useState(false)
+  // First open in the browser (not yet installed): offer the home-screen install once.
+  const [installUp, setInstallUp] = useState(() => wizard && !installAsked() && currentInstallKind(false) !== 'installed')
   const [helpOpen, setHelpOpen] = useState(false)
   const [moreTopic, setMoreTopic] = useState('more')
   const [welcomeUp, setWelcomeUp] = useState(() => wizard && !guideSeen())
@@ -209,7 +213,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           </button>
         </div>
       )}
-      {profile && wizardUp && !splashUp && !privacyUp && (
+      {profile && wizardUp && !splashUp && !privacyUp && !installUp && (
         <main className="app-main">
           <WizardScreen
             db={db}
@@ -229,7 +233,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           </button>
         </div>
       )}
-      <main className="app-main" key={reloadKey} hidden={wizardUp && !splashUp && !privacyUp}>
+      <main className="app-main" key={reloadKey} hidden={(wizardUp || installUp) && !splashUp && !privacyUp}>
         {walkOpen && profile && <WalkScreen db={db} profile={profile} onBack={() => setWalkOpen(false)} />}
         {!walkOpen && tab === 'today' && profile && (
           <TodayScreen db={db} profile={profile} onOpenGym={openGym} onOpenProgress={openProgress} onOpenRoutines={openRoutines} onOpenWalk={() => setWalkOpen(true)} />
@@ -260,7 +264,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
         )}
       </main>
       {helpOpen && <HelpSheet topic={walkOpen ? 'walk' : tab === 'today' ? 'today' : tab === 'calendar' ? (gymDate ? 'gym' : 'calendar') : tab === 'health' ? 'health' : moreTopic} onClose={() => setHelpOpen(false)} onOpenGuide={openGuide} />}
-      {welcomeUp && !wizardUp && !splashUp && !privacyUp && profile && (
+      {welcomeUp && !wizardUp && !installUp && !splashUp && !privacyUp && profile && (
         <WelcomeGuide
           onClose={() => {
             markGuideSeen()
@@ -269,6 +273,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           onOpenGuide={openGuide}
         />
       )}
+      {installUp && !splashUp && !privacyUp && profile && <InstallChooser onClose={() => setInstallUp(false)} />}
       <TabBar active={tab} onChange={changeTab} />
       {!splashUp && privacyUp && <PrivacyScreen onAccept={() => setPrivacyUp(false)} />}
       {splashUp && <Splash onEnter={() => setSplashUp(false)} />}
