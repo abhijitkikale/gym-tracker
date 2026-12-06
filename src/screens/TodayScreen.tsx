@@ -27,7 +27,7 @@ import { toDateKey } from '../lib/dateKey'
 import { sentence } from '../lib/text'
 import { parsePositive } from '../lib/validate'
 import VoiceSheet from '../components/VoiceSheet'
-import { createWebSpeechEngine, isInsecureOrigin, VOICE_BLOCKED_MESSAGE, type SpeechEngine } from '../voice/speech'
+import { createWebSpeechEngine, isInsecureOrigin, voiceBlockedMessage, type SpeechEngine } from '../voice/speech'
 import { useVoiceCapture } from '../voice/useVoiceCapture'
 
 const MAX_KCAL = 10000
@@ -289,7 +289,7 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
               Speak food name
             </button>
           )}
-          {(!micAvailable || isInsecureOrigin()) && <p className="muted hint">{VOICE_BLOCKED_MESSAGE}</p>}
+          {(!micAvailable || isInsecureOrigin()) && <p className="muted hint">{voiceBlockedMessage()}</p>}
           <label>
             Calories
             <input inputMode="numeric" value={kcal} onChange={(e) => setKcal(e.target.value)} />

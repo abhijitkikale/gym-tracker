@@ -900,5 +900,7 @@ html[data-theme='light'] .rep-panel { background: #ffffff; }
 .ws-headrow { margin: 4px 0 0; color: var(--muted); font-size: 0.75rem; text-align: center; font-weight: 700; }
 
 /* Selected choice chips get a tick so multi-select is obvious */
-.chip-row button[aria-pressed='true']::before { content: '¹3 a0'; }
+.chip-row button[aria-pressed='true']::before { content: '\2713\00a0'; }
 html[data-theme='light'] .empty-ok { color: #15803d; }
+
+.exercise-photo { width: 100%; max-height: 260px; object-fit: cover; border-radius: 14px; margin: 8px 0; border: 1px solid var(--border); }

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { isMicBlocked, VOICE_BLOCKED_MESSAGE, type SpeechEngine } from './speech'
+import { isMicBlocked, voiceBlockedMessage, type SpeechEngine } from './speech'
 
 export interface VoiceState {
   status: 'listening' | 'heard' | 'failed'
@@ -22,7 +22,7 @@ export function useVoiceCapture(speech: SpeechEngine, lang: string) {
       return text
     } catch (err) {
       if (id !== run.current) return null
-      const message = isMicBlocked(err) ? VOICE_BLOCKED_MESSAGE : "I couldn't hear anything. Try again, or type instead."
+      const message = isMicBlocked(err) ? voiceBlockedMessage() : "I couldn't hear anything. Try again, or type instead."
       setState({ status: 'failed', heard: '', message })
       return null
     }

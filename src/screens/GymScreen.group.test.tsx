@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { GymDb, newId } from '../db/db'
-import { addCustomExercise, seedExercises } from '../db/exerciseRepo'
+import { addCustomExercise, listExercises, seedExercises } from '../db/exerciseRepo'
 import { getActiveProfile } from '../db/profileRepo'
 import type { SpeechEngine } from '../voice/speech'
 import GymScreen from './GymScreen'
@@ -69,4 +69,18 @@ test('voice matching searches all exercises regardless of the group filter', asy
   await userEvent.click(screen.getByRole('button', { name: 'Say exercise' }))
   expect(await screen.findByRole('heading', { name: 'Barbell squat' })).toBeInTheDocument()
   expect(screen.getByLabelText('Exercise')).toHaveValue('legs-barbell-squat')
+})
+
+test('groups with no saved exercises (glutes, core) still list library exercises, and picking one creates it', async () => {
+  const db = new GymDb(`t-${newId()}`)
+  await seedExercises(db)
+  const profile = await getActiveProfile(db)
+  render(<GymScreen db={db} profile={profile} date="2026-11-01" onBack={() => {}} />)
+  await screen.findByRole('option', { name: 'Flat barbell bench press' })
+  await userEvent.selectOptions(screen.getByLabelText('Muscle group'), 'glutes')
+  const picker = screen.getByLabelText('Exercise') as HTMLSelectElement
+  await vi.waitFor(() => expect(picker.options.length).toBeGreaterThan(5))
+  const label = picker.options[1].text
+  await userEvent.selectOptions(picker, label)
+  await vi.waitFor(async () => expect((await listExercises(db)).some((e) => e.name === label && e.group === 'glutes')).toBe(true))
 })

@@ -11,6 +11,8 @@ import { sentence } from '../lib/text'
 import { kgToDisplay } from '../lib/units'
 import LineChart, { type ChartPoint } from './LineChart'
 import MuscleFigure from './MuscleFigure'
+import { exerciseImage } from '../assets/exerciseImages'
+import { parseVideoUrl, youtubeSearchUrl } from '../lib/videoUrl'
 
 type Tab = 'guide' | 'history' | 'records' | 'charts'
 const TABS: { id: Tab; label: string }[] = [
@@ -39,7 +41,27 @@ export default function ExerciseDetail({ db, profile, entry, row, onBack, onUse 
   const [sets, setSets] = useState<SetEntry[]>([])
   const unit = profile.weightUnit
   const name = entry?.name ?? row?.name ?? 'Exercise'
+  const [videoUrl, setVideoUrl] = useState<string | undefined>(row?.videoUrl)
+  const [link, setLink] = useState('')
+  const [linkError, setLinkError] = useState('')
   const rowId = row?.id
+  const picture = exerciseImage(row?.id, row?.libId, entry?.libId)
+
+  /** Saves (or removes, with null) the user's own video link on the exercise row. */
+  const saveVideo = async (raw: string | null) => {
+    let url: string | undefined
+    if (raw !== null) {
+      const ok = parseVideoUrl(raw)
+      if (!ok) return setLinkError('Paste a YouTube link, for example https://youtube.com/watch?v=...')
+      url = ok
+    }
+    setLinkError('')
+    const target = row ?? (entry ? await ensureExerciseForLib(db, entry) : undefined)
+    if (!target) return
+    await db.exercises.update(target.id, { videoUrl: url })
+    setVideoUrl(url)
+    setLink('')
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -84,6 +106,7 @@ export default function ExerciseDetail({ db, profile, entry, row, onBack, onUse 
         Back
       </button>
       <h1>{name}</h1>
+      {picture && <img className="exercise-photo" src={picture} alt={`${name} demonstration`} loading="lazy" />}
       <div className="chip-row" role="tablist" aria-label="Exercise sections">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
@@ -132,6 +155,35 @@ export default function ExerciseDetail({ db, profile, entry, row, onBack, onUse 
           ) : (
             <p className="muted">This is your own exercise, so there is no guide. Group: {sentence(row?.group ?? '')}.</p>
           )}
+          <h2>Watch a video</h2>
+          <p>
+            <a href={youtubeSearchUrl(name)} target="_blank" rel="noopener noreferrer">
+              Search YouTube for {name}
+            </a>
+          </p>
+          {videoUrl && (
+            <p>
+              <a href={videoUrl} target="_blank" rel="noopener noreferrer">
+                Open my saved video
+              </a>{' '}
+              <button type="button" onClick={() => void saveVideo(null)}>
+                Remove link
+              </button>
+            </p>
+          )}
+          <label className="wide">
+            Paste a YouTube link to keep it here
+            <input value={link} inputMode="url" placeholder="https://youtube.com/watch?v=..." onChange={(e) => setLink(e.target.value)} />
+          </label>
+          <button type="button" onClick={() => void saveVideo(link)}>
+            Save video link
+          </button>
+          {linkError && (
+            <p role="alert" className="error">
+              {linkError}
+            </p>
+          )}
+          <p className="muted">Links open YouTube in a new tab. No video is stored in this app.</p>
         </div>
       )}
 

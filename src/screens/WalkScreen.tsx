@@ -27,7 +27,10 @@ import {
 type Phase = 'idle' | 'recover' | 'tracking' | 'summary'
 type Mode = ActiveWalk['mode']
 
-const BLOCKED = 'Location is blocked. Allow location for this site in your browser settings.'
+const IPHONE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent)
+const BLOCKED = IPHONE
+  ? 'Location is blocked. On iPhone: Settings, Privacy and Security, Location Services, turn it on, then set Safari Websites (or this app) to While Using.'
+  : 'Location is blocked. Allow location for this site in your browser settings.'
 const SAVE_EVERY_MS = 10000
 
 type Summary = ReturnType<typeof finishWalk>
@@ -86,7 +89,7 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
           cleanup()
           setPhase('idle')
           setError(BLOCKED)
-        } else setNotice('Location is not available right now. Still trying.')
+        } else setNotice(IPHONE ? 'No location yet. Check Location Services is on, stay outdoors with a clear sky and keep this screen open. Still trying.' : 'Location is not available right now. Still trying.')
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 },
     )
@@ -154,9 +157,14 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
     setManual(w.manualKm)
     setMode(w.mode)
     setPhase('tracking')
-    release.current = await keepAwake()
-    if (profile.walkKeepRunning) stopLoop.current = startSilentLoop()
+    // Ask for location first, inside the tap: iPhone only shows its permission prompt then, and a slow
+    // wake-lock request must never hold the tracking back.
     watch()
+    void keepAwake().then((r) => {
+      release.current?.()
+      release.current = r
+    })
+    if (profile.walkKeepRunning) stopLoop.current = startSilentLoop()
   }
 
   const start = async () => {

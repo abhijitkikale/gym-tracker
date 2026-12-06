@@ -39,6 +39,7 @@ export function createWebSpeechEngine(win: Window = window): SpeechEngine {
           return
         }
         let settled = false
+        let retried = false
         const finish = (fn: () => void) => {
           if (settled) return
           settled = true
@@ -60,8 +61,16 @@ export function createWebSpeechEngine(win: Window = window): SpeechEngine {
               }
             }
           }
-          rec.onerror = (e) =>
+          rec.onerror = (e) => {
+            // Some browsers (iPhone Safari) do not know en-IN: try plain US English once.
+            if (e.error === 'language-not-supported' && lang !== 'en-US' && !retried) {
+              retried = true
+              settled = true
+              createWebSpeechEngine(win).listen('en-US').then(resolve, reject)
+              return
+            }
             finish(() => reject(new Error(e.error || e.message || 'speech-error')))
+          }
           rec.onend = () => finish(() => reject(new Error('no-speech')))
           rec.start()
         } catch (err) {
@@ -152,6 +161,17 @@ export function speak(text: string, lang = 'en-IN', voiceName: string = AUTO_VOI
 
 export const VOICE_BLOCKED_MESSAGE =
   'Voice needs HTTPS or localhost and microphone permission; you can type instead.'
+
+const IOS = /iPhone|iPad|iPod/
+
+/** The mic help text, with the iPhone-specific reasons when on an iPhone. */
+export function voiceBlockedMessage(ua: string = typeof navigator === 'undefined' ? '' : navigator.userAgent, standalone?: boolean): string {
+  if (!IOS.test(ua)) return VOICE_BLOCKED_MESSAGE
+  const home = standalone ?? (typeof navigator !== 'undefined' && (navigator as unknown as { standalone?: boolean }).standalone === true)
+  return home
+    ? 'On iPhone, voice does not work in the home-screen app. Open this app in Safari to use voice, or type instead.'
+    : 'On iPhone: open this page in Safari, turn on Dictation (Settings, General, Keyboard, Enable Dictation) and allow the microphone for Safari. You can type instead.'
+}
 
 /** True when the error means the browser blocked the mic (permission or insecure origin). */
 export const isMicBlocked = (err: unknown): boolean =>

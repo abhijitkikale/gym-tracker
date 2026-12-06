@@ -33,7 +33,7 @@ import { parsePositive } from '../lib/validate'
 import { keepAwake } from '../lib/wakeLock'
 import VoiceSheet from '../components/VoiceSheet'
 import { parseSet, parseSetHint } from '../voice/parseSet'
-import { createWebSpeechEngine, isInsecureOrigin, VOICE_BLOCKED_MESSAGE, type SpeechEngine } from '../voice/speech'
+import { createWebSpeechEngine, isInsecureOrigin, voiceBlockedMessage, type SpeechEngine } from '../voice/speech'
 import { useVoiceCapture } from '../voice/useVoiceCapture'
 
 const MAX_KG = 1000
@@ -156,6 +156,12 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const strength = useMemo(() => exercises.filter((e) => e.group !== 'cardio'), [exercises])
   /** Picker list only: voice matching always searches all of `strength`. */
   const shown = useMemo(() => (group === 'all' ? strength : strength.filter((e) => e.group === group)), [strength, group])
+  /** Library exercises of the chosen group that have no row yet, so every group has exercises to pick. */
+  const libOptions = useMemo(() => {
+    if (group === 'all' || group === 'cardio') return []
+    const linked = new Set(exercises.map((e) => e.libId).filter(Boolean))
+    return library.filter((e) => e.group === group && !linked.has(e.libId))
+  }, [library, exercises, group])
   const cardioExercises = useMemo(() => exercises.filter((e) => e.group === 'cardio'), [exercises])
   const nameOf = useCallback((id: string) => exercises.find((e) => e.id === id)?.name ?? id, [exercises])
 
@@ -505,10 +511,24 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
         </label>
         <label className="wide">
           Exercise
-          <select value={exerciseId} onChange={(e) => selectExercise(e.target.value)}>
+          <select
+            value={exerciseId}
+            onChange={(e) => {
+              const v = e.target.value
+              const entry = libOptions.find((x) => x.libId === v)
+              if (entry) void ensureExerciseForLib(db, entry).then(async (row) => {
+                setExercises(await listExercises(db))
+                selectExercise(row.id)
+              })
+              else selectExercise(v)
+            }}
+          >
             <option value="">Choose…</option>
             {shown.map((e) => (
               <option key={e.id} value={e.id}>{e.name}</option>
+            ))}
+            {libOptions.map((e) => (
+              <option key={e.libId} value={e.libId}>{e.name}</option>
             ))}
           </select>
         </label>
@@ -516,7 +536,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
         {micAvailable && (
           <button type="button" onClick={sayExercise}>Say exercise</button>
         )}
-        {(!micAvailable || isInsecureOrigin()) && <p className="muted hint">{VOICE_BLOCKED_MESSAGE}</p>}
+        {(!micAvailable || isInsecureOrigin()) && <p className="muted hint">{voiceBlockedMessage()}</p>}
         {choices.length > 0 && (
           <div className="chip-row">
             {choices.map((c) => (

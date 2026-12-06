@@ -79,6 +79,8 @@ export interface Exercise {
   custom: boolean
   /** Link to the bundled exercise library entry, when there is one. */
   libId?: string
+  /** A YouTube link the user saved for this exercise. */
+  videoUrl?: string
 }
 
 export interface Workout {

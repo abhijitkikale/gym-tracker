@@ -1,0 +1,17 @@
+import { parseVideoUrl, youtubeSearchUrl } from './videoUrl'
+
+test('accepts YouTube links in common forms', () => {
+  expect(parseVideoUrl('https://www.youtube.com/watch?v=abc123DEF45')).toContain('watch?v=abc123DEF45')
+  expect(parseVideoUrl('youtu.be/abc123DEF45')).toBe('https://youtu.be/abc123DEF45')
+  expect(parseVideoUrl('https://m.youtube.com/shorts/abc123DEF45')).toContain('/shorts/abc123DEF45')
+})
+
+test('rejects other sites, junk and empty input', () => {
+  for (const bad of ['', '  ', 'hello', 'https://example.com/watch?v=1', 'javascript:alert(1)', 'https://youtube.com/', 'https://evil.com/youtube.com/watch']) {
+    expect(parseVideoUrl(bad)).toBeNull()
+  }
+})
+
+test('builds a YouTube search for the exercise', () => {
+  expect(youtubeSearchUrl('Barbell Squat')).toBe('https://www.youtube.com/results?search_query=Barbell%20Squat%20how%20to')
+})
