@@ -5,6 +5,8 @@ import Logo from '../components/Logo'
 import { photoOfDay, PhotoSlice } from '../components/Photo'
 import Icon from '../components/Icon'
 import Ring from '../components/Ring'
+import TrainCard from '../components/TrainCard'
+import type { GymOpen } from '../lib/gymOpen'
 import WeightCard from '../components/WeightCard'
 import {
   addFood,
@@ -37,8 +39,9 @@ const KCAL_ERROR = `Calories must be a whole number from 1 to ${MAX_KCAL}.`
 interface Props {
   db: GymDb
   profile: Profile
-  onOpenGym: (date: string) => void
+  onOpenGym: (date: string, opts?: GymOpen) => void
   onOpenProgress?: () => void
+  onOpenRoutines?: () => void
   onOpenWalk?: () => void
   /** Injectable for tests; defaults to the Web Speech engine. */
   engine?: SpeechEngine
@@ -49,7 +52,7 @@ function parseKcal(input: string): number | null {
   return n !== null && Number.isInteger(n) ? n : null
 }
 
-export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, onOpenWalk, engine }: Props) {
+export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, onOpenRoutines, onOpenWalk, engine }: Props) {
   /** The day currently loaded; actions always re-read the clock themselves. */
   const [dayKey, setDayKey] = useState(() => toDateKey(new Date()))
   const speech = useMemo(() => engine ?? createWebSpeechEngine(), [engine])
@@ -458,6 +461,13 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
           onTypeInstead={voice.close}
         />
       )}
+
+      <TrainCard
+        db={db}
+        profile={profile}
+        onStart={(routineId) => onOpenGym(toDateKey(new Date()), { routineId })}
+        onOpenRoutines={onOpenRoutines}
+      />
 
       <section className="card" aria-label="Workout">
         <h2><Icon name="dumbbell" size={18} /> Today&apos;s workout</h2>

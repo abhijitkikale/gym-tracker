@@ -4,16 +4,20 @@ import Icon from '../components/Icon'
 import { useState } from 'react'
 import type { GymDb } from '../db/db'
 import type { Profile } from '../db/types'
+import type { GymOpen } from '../lib/gymOpen'
+import { toDateKey } from '../lib/dateKey'
 import BodyScreen from './BodyScreen'
 import InstallCard from '../components/InstallCard'
 import AboutScreen from './AboutScreen'
 import ExerciseLibraryScreen from './ExerciseLibraryScreen'
 import ProgressScreen from './ProgressScreen'
+import RoutinesScreen from './RoutinesScreen'
+import AnalyticsScreen from './AnalyticsScreen'
 import WalkScreen from './WalkScreen'
 import PhotoLogScreen from './PhotoLogScreen'
 import SettingsScreen from './SettingsScreen'
 
-type View = 'menu' | 'progress' | 'body' | 'library' | 'settings' | 'about' | 'walk' | 'photos'
+type View = 'menu' | 'progress' | 'body' | 'library' | 'routines' | 'analytics' | 'settings' | 'about' | 'walk' | 'photos'
 
 export default function MoreScreen({
   db,
@@ -30,7 +34,7 @@ export default function MoreScreen({
   onRestored: () => void
   onProfileChange?: (p: Profile) => void
   /** Opens gym mode for a date (used by Progress). */
-  onOpenGym?: (date: string) => void
+  onOpenGym?: (date: string, opts?: GymOpen) => void
   initialView?: View
 }) {
   const [view, setView] = useState<View>(initialView)
@@ -49,7 +53,17 @@ export default function MoreScreen({
       />
     )
   if (view === 'body') return <BodyScreen db={db} profile={profile} onBack={back} />
-  if (view === 'library') return <ExerciseLibraryScreen db={db} onBack={back} />
+  if (view === 'analytics') return <AnalyticsScreen db={db} profile={profile} onBack={back} />
+  if (view === 'routines')
+    return (
+      <RoutinesScreen
+        db={db}
+        profile={profile}
+        onBack={back}
+        onStart={onOpenGym ? (id) => onOpenGym(toDateKey(new Date()), { routineId: id }) : undefined}
+      />
+    )
+  if (view === 'library') return <ExerciseLibraryScreen db={db} profile={profile} onBack={back} onUse={onOpenGym ? (id) => onOpenGym(toDateKey(new Date()), { exerciseId: id }) : undefined} />
   if (view === 'photos') return <PhotoLogScreen db={db} profile={profile} onBack={back} />
   if (view === 'walk') return <WalkScreen db={db} profile={profile} onBack={back} />
   if (view === 'about')
@@ -90,9 +104,21 @@ export default function MoreScreen({
           </button>
         </li>
         <li>
+          <button type="button" onClick={() => setView('analytics')}>
+            <Icon name="chart" size={20} />
+            Analytics
+          </button>
+        </li>
+        <li>
           <button type="button" onClick={() => setView('body')}>
             <Icon name="run" size={20} />
             Body sizes
+          </button>
+        </li>
+        <li>
+          <button type="button" onClick={() => setView('routines')}>
+            <Icon name="dumbbell" size={20} />
+            Routines
           </button>
         </li>
         <li>

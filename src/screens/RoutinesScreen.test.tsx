@@ -1,0 +1,52 @@
+import 'fake-indexeddb/auto'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, test, vi } from 'vitest'
+import { openDb } from '../db/db'
+import { getActiveProfile } from '../db/profileRepo'
+import { listRoutines } from '../db/routineRepo'
+import RoutinesScreen from './RoutinesScreen'
+
+let n = 0
+async function setup(onStart = vi.fn()) {
+  const db = openDb(`t-routines-${Date.now()}-${n++}`)
+  const profile = await getActiveProfile(db)
+  render(<RoutinesScreen db={db} profile={profile} onBack={() => {}} onStart={onStart} />)
+  return { db, profile, onStart }
+}
+
+test('copying a template adds its days to my routines', async () => {
+  const { db, profile } = await setup()
+  expect(screen.getByText(/no routines yet/i)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Add Full body, 3 days' }))
+  await waitFor(async () => expect((await listRoutines(db, profile.id)).length).toBe(3))
+  expect(await screen.findByText('Full body: Full body A')).toBeInTheDocument()
+})
+
+test('create a routine, add an exercise from the library and save it', async () => {
+  const { db, profile } = await setup()
+  await userEvent.click(screen.getByRole('button', { name: 'Create a routine' }))
+  await userEvent.clear(screen.getByLabelText('Routine name'))
+  await userEvent.type(screen.getByLabelText('Routine name'), 'Arms')
+  await userEvent.type(screen.getByLabelText('Add exercise'), 'hammer curls')
+  await userEvent.click(await screen.findByRole('button', { name: /^Add Hammer Curls/ }))
+  expect(screen.getByLabelText(/Sets for Hammer Curls/)).toHaveValue('3')
+  await userEvent.click(screen.getByRole('button', { name: 'Save routine' }))
+  await waitFor(async () => expect((await listRoutines(db, profile.id)).map((r) => r.name)).toEqual(['Arms']))
+  expect((await listRoutines(db, profile.id))[0].items[0].libId).toBe('lib:hammer-curls')
+})
+
+test('deleting a routine asks first and Start passes the routine id', async () => {
+  const { db, profile, onStart } = await setup()
+  await userEvent.click(screen.getByRole('button', { name: 'Add Home dumbbells, 3 days' }))
+  const [a] = await waitFor(async () => {
+    const r = await listRoutines(db, profile.id)
+    expect(r.length).toBe(2)
+    return r
+  })
+  await userEvent.click(await screen.findByRole('button', { name: `Start ${a.name}` }))
+  expect(onStart).toHaveBeenCalledWith(a.id)
+  await userEvent.click(screen.getByRole('button', { name: `Delete ${a.name}` }))
+  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Confirm' }))
+  await waitFor(async () => expect((await listRoutines(db, profile.id)).length).toBe(1))
+})

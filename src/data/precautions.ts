@@ -3,6 +3,17 @@ import type { RiskTag } from './libraryTypes'
 export const DISCLAIMER =
   'General information, not medical advice. Check with a doctor or qualified trainer if you have an injury or condition.'
 
+export const RISK_LABELS: Record<RiskTag, string> = {
+  lumbar_load: 'Loads the lower back',
+  knee_shear: 'Stresses the knees',
+  overhead_shoulder: 'Overhead shoulder position',
+  wrist_load: 'Loads the wrists',
+  high_impact: 'High impact on joints',
+  neck_load: 'Loads the neck',
+  balance_risk: 'Needs good balance',
+  heavy_axial: 'Heavy load through the spine',
+}
+
 export type InjuryArea = 'lower_back' | 'knee' | 'shoulder' | 'wrist' | 'neck' | 'ankle_foot' | 'hip'
 
 export const INJURY_TAGS: Record<InjuryArea, RiskTag[]> = {

@@ -132,3 +132,15 @@ describe('progress queries', () => {
     expect(await lastTrainedExerciseId(db, 'p')).toBe('squat')
   })
 })
+
+describe('set extras', () => {
+  it('stores warm-up, RPE, note and session id, and drops invalid extras', async () => {
+    const a = await addSet(db, 'p', '2026-01-01', 'x', 50, 5, undefined, { warmup: true, rpe: 8, note: '  felt easy ', sessionId: 's1' })
+    expect(a).toMatchObject({ warmup: true, rpe: 8, note: 'felt easy', sessionId: 's1' })
+    const b = await addSet(db, 'p', '2026-01-01', 'x', 60, 5, undefined, { warmup: false, rpe: 11, note: '   ' })
+    expect(b.warmup).toBeUndefined()
+    expect(b.rpe).toBeUndefined()
+    expect(b.note).toBeUndefined()
+    expect('sessionId' in b).toBe(false)
+  })
+})

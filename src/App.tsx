@@ -8,6 +8,7 @@ import { prepareExercises } from './db/exerciseRepo'
 import { applyUpdate, useUpdateAvailable } from './lib/updater'
 import { getActiveProfile } from './db/profileRepo'
 import type { Profile } from './db/types'
+import type { GymOpen } from './lib/gymOpen'
 import CalendarScreen from './screens/CalendarScreen'
 import GymScreen from './screens/GymScreen'
 import HealthScreen from './screens/HealthScreen'
@@ -26,8 +27,9 @@ export default function App({ db: injected, splash = false, privacy = false }: {
   const [gymDate, setGymDate] = useState<string | null>(null)
   const [walkOpen, setWalkOpen] = useState(false)
   const [moreKey, setMoreKey] = useState(0)
-  const [moreView, setMoreView] = useState<'menu' | 'settings' | 'progress'>('menu')
+  const [moreView, setMoreView] = useState<'menu' | 'settings' | 'progress' | 'routines'>('menu')
   const [reloadKey, setReloadKey] = useState(0)
+  const [gymOpts, setGymOpts] = useState<GymOpen>({})
   const [reminderHidden, setReminderHidden] = useState(false)
   const updateAvailable = useUpdateAvailable()
   const [updateHidden, setUpdateHidden] = useState(false)
@@ -61,7 +63,8 @@ export default function App({ db: injected, splash = false, privacy = false }: {
   }, [db])
 
   /** Opens gym mode for a date (used by the Calendar and the Today screen). */
-  const openGym = useCallback((date: string) => {
+  const openGym = useCallback((date: string, opts?: GymOpen) => {
+    setGymOpts(opts ?? {})
     setTab('calendar')
     setGymDate(date)
   }, [])
@@ -69,6 +72,13 @@ export default function App({ db: injected, splash = false, privacy = false }: {
   const openProgress = useCallback(() => {
     setGymDate(null)
     setMoreView('progress')
+    setMoreKey((k) => k + 1)
+    setTab('more')
+  }, [])
+
+  const openRoutines = useCallback(() => {
+    setGymDate(null)
+    setMoreView('routines')
     setMoreKey((k) => k + 1)
     setTab('more')
   }, [])
@@ -119,13 +129,13 @@ export default function App({ db: injected, splash = false, privacy = false }: {
       <main className="app-main" key={reloadKey}>
         {walkOpen && profile && <WalkScreen db={db} profile={profile} onBack={() => setWalkOpen(false)} />}
         {!walkOpen && tab === 'today' && profile && (
-          <TodayScreen db={db} profile={profile} onOpenGym={openGym} onOpenProgress={openProgress} onOpenWalk={() => setWalkOpen(true)} />
+          <TodayScreen db={db} profile={profile} onOpenGym={openGym} onOpenProgress={openProgress} onOpenRoutines={openRoutines} onOpenWalk={() => setWalkOpen(true)} />
         )}
         {!walkOpen &&
           tab === 'calendar' &&
           profile &&
           (gymDate ? (
-            <GymScreen db={db} profile={profile} date={gymDate} onBack={() => setGymDate(null)} onOpenWalk={() => setWalkOpen(true)} />
+            <GymScreen db={db} profile={profile} date={gymDate} onBack={() => setGymDate(null)} onOpenWalk={() => setWalkOpen(true)} open={gymOpts} />
           ) : (
             <CalendarScreen db={db} profileId={profile.id} onOpenDate={openGym} />
           ))}

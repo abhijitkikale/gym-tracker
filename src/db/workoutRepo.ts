@@ -10,6 +10,19 @@ const CARDIO_KEYS = ['minutes', 'km', 'kcal', 'speed', 'incline', 'bpm'] as cons
  * number and later sets of the same exercise and date shift up by one; otherwise (gap or invalid)
  * the next automatic number is used.
  */
+export type SetExtras = Partial<Pick<SetEntry, 'sessionId' | 'warmup' | 'rpe' | 'note'>>
+
+/** Keeps only meaningful extras: a true warm-up flag, RPE 1 to 10, a non-empty note, a session id. */
+export function cleanExtras(extras: SetExtras = {}): SetExtras {
+  const out: SetExtras = {}
+  if (extras.sessionId) out.sessionId = extras.sessionId
+  if (extras.warmup === true) out.warmup = true
+  if (typeof extras.rpe === 'number' && Number.isFinite(extras.rpe) && extras.rpe >= 1 && extras.rpe <= 10) out.rpe = extras.rpe
+  const note = extras.note?.trim()
+  if (note) out.note = note.slice(0, 200)
+  return out
+}
+
 export async function addSet(
   db: GymDb,
   profileId: string,
@@ -18,6 +31,7 @@ export async function addSet(
   weightKg: number,
   reps: number,
   setNo?: number,
+  extras?: SetExtras,
 ): Promise<SetEntry> {
   return db.transaction('rw', db.sets, async () => {
     const existing = (
@@ -32,7 +46,7 @@ export async function addSet(
     for (const s of existing) {
       if (s.setNo >= at) await db.sets.update(s.id, { setNo: s.setNo + 1 })
     }
-    const entry: SetEntry = { id: newId(), profileId, date, exerciseId, setNo: at, weightKg, reps }
+    const entry: SetEntry = { id: newId(), profileId, date, exerciseId, setNo: at, weightKg, reps, ...cleanExtras(extras) }
     await db.sets.add(entry)
     return entry
   })
@@ -41,9 +55,9 @@ export async function addSet(
 export async function updateSet(
   db: GymDb,
   id: string,
-  patch: Partial<Pick<SetEntry, 'weightKg' | 'reps'>>,
+  patch: Partial<Pick<SetEntry, 'weightKg' | 'reps'>> & SetExtras,
 ): Promise<void> {
-  const clean: typeof patch = {}
+  const clean: Partial<SetEntry> = {}
   if (patch.weightKg !== undefined) clean.weightKg = patch.weightKg
   if (patch.reps !== undefined) clean.reps = patch.reps
   await db.sets.update(id, clean)

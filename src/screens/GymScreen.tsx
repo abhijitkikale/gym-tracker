@@ -3,6 +3,11 @@ import type { GymDb } from '../db/db'
 import { ensureExerciseForLib, listExercises } from '../db/exerciseRepo'
 import type { LibraryExercise } from '../data/libraryTypes'
 import { findByLibId, loadLibrary } from '../lib/library'
+import type { GymOpen } from '../lib/gymOpen'
+import RoutinePanel from '../components/RoutinePanel'
+import PlateCalculator from '../components/PlateCalculator'
+import { blankRoutine, saveRoutine } from '../db/routineRepo'
+import { routineItemsFromSets } from '../lib/summary'
 import type { CardioEntry, Exercise, Profile, SetEntry } from '../db/types'
 import {
   addCardio,
@@ -14,6 +19,7 @@ import {
   listSets,
   updateSet,
   type CardioFields,
+  cleanExtras,
 } from '../db/workoutRepo'
 import { PhotoSlice } from '../components/Photo'
 import { photos } from '../assets/photos'
@@ -49,6 +55,8 @@ interface Props {
   onBack: () => void
   /** Opens the walk tracker; it returns here afterwards. */
   onOpenWalk?: () => void
+  /** Optional start instructions (an exercise to select, a routine to run). */
+  open?: GymOpen
   /** Injectable for tests; defaults to the Web Speech engine. */
   engine?: SpeechEngine
 }
@@ -97,7 +105,7 @@ function validateSet(
   return { weightKg, reps: r }
 }
 
-export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engine }: Props) {
+export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engine, open }: Props) {
   const speech = useMemo(() => engine ?? createWebSpeechEngine(), [engine])
   const micAvailable = speech.isAvailable()
   const unit = profile.weightUnit
@@ -106,6 +114,11 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
 
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [library, setLibrary] = useState<LibraryExercise[]>([])
+  const [sessionId, setSessionId] = useState<string | undefined>()
+  const [warmup, setWarmup] = useState(false)
+  const [rpe, setRpe] = useState('')
+  const [note, setNote] = useState('')
+  const [routineSaved, setRoutineSaved] = useState('')
   const [exerciseId, setExerciseId] = useState('')
   const [group, setGroup] = useState<GroupFilter>(loadGroup)
   const [sets, setSets] = useState<SetEntry[]>([])
@@ -211,6 +224,17 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     setInfo('')
   }
 
+  // Select the exercise another screen asked for, once the list has loaded.
+  const [openedFor, setOpenedFor] = useState('')
+  useEffect(() => {
+    const id = open?.exerciseId
+    if (id && openedFor !== id && exercises.some((e) => e.id === id)) {
+      setOpenedFor(id)
+      selectExercise(id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open?.exerciseId, exercises])
+
   const nextSetNo = sets.filter((s) => s.exerciseId === exerciseId).length + 1
   const spoken = pending?.setNo
   const shownSetNo = spoken !== undefined && spoken >= 1 && spoken <= nextSetNo ? spoken : nextSetNo
@@ -260,13 +284,15 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     setPending({ weightKg: parsed.weightKg, reps: parsed.reps, setNo: parsed.setNo })
   }
 
+  const setExtras = () => cleanExtras({ sessionId, warmup, rpe: rpe.trim() ? Number(rpe) : undefined, note })
+
   async function confirmPending() {
     if (!pending || !exerciseId || busy.current) return
     const p = pending
     busy.current = true
     setPending(null)
     try {
-      await addSet(db, profile.id, date, exerciseId, p.weightKg, p.reps, p.setNo)
+      await addSet(db, profile.id, date, exerciseId, p.weightKg, p.reps, p.setNo, setExtras())
       await reload()
     } finally {
       busy.current = false
@@ -290,9 +316,12 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     setError('')
     busy.current = true
     try {
-      await addSet(db, profile.id, date, exerciseId, v.weightKg, v.reps)
+      await addSet(db, profile.id, date, exerciseId, v.weightKg, v.reps, undefined, setExtras())
       setWeight('')
       setReps('')
+      setWarmup(false)
+      setRpe('')
+      setNote('')
       await reload()
     } finally {
       busy.current = false
@@ -314,7 +343,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     setCounterError('')
     busy.current = true
     try {
-      await addSet(db, profile.id, date, exerciseId, weightKg, countedReps)
+      await addSet(db, profile.id, date, exerciseId, weightKg, countedReps, undefined, setExtras())
       await reload()
       return true
     } finally {
@@ -374,6 +403,18 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     await reload()
   }
 
+  const refreshExercises = useCallback(() => {
+    listExercises(db).then(setExercises).catch(() => {})
+  }, [db])
+
+  async function saveAsRoutine() {
+    const items = routineItemsFromSets(sets, exercises)
+    if (!items.length) return
+    const name = `Workout ${date}`
+    await saveRoutine(db, { ...blankRoutine(profile.id, name), items })
+    setRoutineSaved(name)
+  }
+
   const setsByExercise = useMemo(() => {
     const groups = new Map<string, SetEntry[]>()
     for (const s of sets) groups.set(s.exerciseId, [...(groups.get(s.exerciseId) ?? []), s])
@@ -384,6 +425,19 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     <section className="gym">
       <button type="button" onClick={onBack}>Back</button>
       <h1>{date}</h1>
+
+      {open?.routineId && (
+        <RoutinePanel
+          db={db}
+          profile={profile}
+          routineId={open.routineId}
+          date={date}
+          sets={sets}
+          onSelectExercise={selectExercise}
+          onSession={setSessionId}
+          onExercisesChanged={refreshExercises}
+        />
+      )}
 
       <div className="card">
         <label className="wide">
@@ -454,6 +508,32 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
                 </label>
                 <button type="button" className="primary" onClick={addTyped}>Add set</button>
               </div>
+              <div>
+                <label>
+                  <input type="checkbox" checked={warmup} onChange={(e) => setWarmup(e.target.checked)} /> Warm-up set
+                </label>
+                <label>
+                  RPE (1-10, optional)
+                  <input inputMode="numeric" value={rpe} onChange={(e) => setRpe(e.target.value)} />
+                </label>
+                <label>
+                  Note (optional)
+                  <input value={note} onChange={(e) => setNote(e.target.value)} />
+                </label>
+                {last && last.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const l = last[last.length - 1]
+                      setWeight(String(kgToDisplay(l.weightKg, unit)))
+                      setReps(String(l.reps))
+                    }}
+                  >
+                    Same as last time
+                  </button>
+                )}
+              </div>
+              <PlateCalculator unit={unit} weightText={weight} />
               {error && <p role="alert" className="error">{error}</p>}
             </div>
           )}
@@ -485,7 +565,8 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
               </div>
             ) : (
               <div key={s.id} data-testid={`set-row-${s.setNo}`} className="item-row">
-                {`Set ${s.setNo}: ${kgToDisplay(s.weightKg, unit)} ${unit} × ${s.reps}`}{' '}
+                {`Set ${s.setNo}: ${kgToDisplay(s.weightKg, unit)} ${unit} × ${s.reps}`}
+                {(s.warmup || s.rpe || s.note) && <span className="muted">{`${s.warmup ? ' · warm-up' : ''}${s.rpe ? ` · RPE ${s.rpe}` : ''}${s.note ? ` · ${s.note}` : ''}`}</span>}{' '}
                 <button
                   type="button"
                   aria-label={`Edit set ${s.setNo} of ${nameOf(id)}`}
@@ -501,6 +582,15 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
           )}
         </div>
       ))}
+
+      {sets.length > 0 && (
+        <div className="card">
+          <button type="button" onClick={saveAsRoutine}>
+            Save as routine
+          </button>
+          {routineSaved && <p className="muted">Saved as routine &quot;{routineSaved}&quot;. Find it under More, then Routines.</p>}
+        </div>
+      )}
 
       <div className="card">
         <h2>Cardio</h2>
