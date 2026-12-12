@@ -6,7 +6,7 @@ type Shape =
   | { t: 'p'; pts: string }
 
 /** Muscle regions in a 100 x 220 box. Each entry draws on every view listed in MUSCLE_VIEWS. */
-const REGIONS: Record<string, Shape[]> = {
+export const REGIONS: Record<string, Shape[]> = {
   neck: [{ t: 'r', x: 45, y: 33, w: 10, h: 9 }],
   traps: [{ t: 'p', pts: '40,42 60,42 68,52 32,52' }],
   shoulders: [
@@ -62,7 +62,7 @@ const REGIONS: Record<string, Shape[]> = {
   ],
 }
 
-function draw(shape: Shape, props: Record<string, string>, key: number) {
+export function draw(shape: Shape, props: Record<string, string>, key: number) {
   if (shape.t === 'e') return <ellipse key={key} cx={shape.cx} cy={shape.cy} rx={shape.rx} ry={shape.ry} {...props} />
   if (shape.t === 'r') return <rect key={key} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={4} {...props} />
   return <polygon key={key} points={shape.pts} {...props} />

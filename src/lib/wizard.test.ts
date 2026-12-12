@@ -4,7 +4,7 @@ test('recommends by days, equipment and level', () => {
   expect(recommendTemplate({ equipment: ['home'] }).templateId).toBe('home-dumbbell-3')
   expect(recommendTemplate({ equipment: ['gym'], daysPerWeek: 2 }).templateId).toBe('full-body-3')
   expect(recommendTemplate({ equipment: ['gym'], daysPerWeek: 3, level: 'beginner' }).templateId).toBe('beginner-machines-3')
-  expect(recommendTemplate({ equipment: ['gym'], daysPerWeek: 5, level: 'intermediate' }).templateId).toBe('upper-lower-4')
+  expect(recommendTemplate({ equipment: ['gym'], daysPerWeek: 5, level: 'intermediate' }).templateId).toBe('body-part-5')
   expect(recommendTemplate({ equipment: ['gym'], daysPerWeek: 3, level: 'advanced' }).templateId).toBe('ppl-3')
   expect(recommendTemplate({}).templateId).toBeTruthy()
 })
@@ -33,4 +33,18 @@ test('always offers three different plans that exist, including a cardio one', (
     expect(r.some((x) => /cardio|fat-loss/.test(x.templateId))).toBe(true)
   }
   expect(recommendTemplates({ equipment: ['home'] }).every((x) => x.templateId.startsWith('home'))).toBe(true)
+})
+
+import { recommendTemplates as recT } from './wizard'
+import { ROUTINE_TEMPLATES as TPL } from '../data/routineTemplates'
+describe('five or more days', () => {
+  it.each([5, 6, 7])('%i days never shows a plan with fewer days', (d) => {
+    for (const equipment of [['gym'], ['dumbbells']]) {
+      for (const level of ['beginner', 'intermediate'] as const) {
+        const r = recT({ daysPerWeek: d, level, equipment, fitnessGoals: ['fat_loss'] })
+        expect(r.length).toBeGreaterThan(0)
+        for (const x of r) expect(TPL.find((t) => t.id === x.templateId)!.daysPerWeek).toBeGreaterThanOrEqual(5)
+      }
+    }
+  })
 })

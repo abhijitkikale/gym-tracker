@@ -15,8 +15,9 @@ import { GROUP_OPTIONS, type GroupFilter } from '../lib/groups'
 import { addDays, bestSet, lastDays, prDate, sinceDate, toCardioSessions, toSessions } from '../lib/progress'
 import { kgToDisplay } from '../lib/units'
 import DayEditor from './DayEditor'
+import MuscleProgress from './MuscleProgress'
 
-type Segment = 'exercises' | 'daily' | 'body'
+type Segment = 'muscles' | 'exercises' | 'daily' | 'body'
 type RangeKey = '30' | '90' | 'all'
 type Metric = 'top' | 'e1rm' | 'volume'
 type CardioMetric = 'minutes' | 'km'
@@ -32,6 +33,7 @@ interface Props {
 }
 
 const SEGMENTS: { key: Segment; label: string }[] = [
+  { key: 'muscles', label: 'Muscles' },
   { key: 'exercises', label: 'Exercises' },
   { key: 'daily', label: 'Daily' },
   { key: 'body', label: 'Body' },
@@ -62,7 +64,7 @@ function Seg<T extends string>({
 const round1 = (n: number) => Math.round(n * 10) / 10
 
 export default function ProgressScreen({ db, profile, onBack, onOpenGym, onOpenBody, onOpenHealth, onOpenSettings }: Props) {
-  const [segment, setSegment] = useState<Segment>('exercises')
+  const [segment, setSegment] = useState<Segment>('muscles')
   const [sampleOn, setSampleOn] = useState(false)
   useEffect(() => {
     let on = true
@@ -92,6 +94,7 @@ export default function ProgressScreen({ db, profile, onBack, onOpenGym, onOpenB
         </p>
       )}
       <Seg label="Progress section" value={segment} options={SEGMENTS} onChange={setSegment} />
+      {segment === 'muscles' && <MuscleProgress db={db} profile={profile} />}
       {segment === 'exercises' && <ExerciseProgress db={db} profile={profile} onOpenGym={onOpenGym} />}
       {segment === 'daily' && <DailyProgress db={db} profile={profile} onEdit={setEditDate} />}
       {segment === 'body' && (

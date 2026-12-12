@@ -52,11 +52,12 @@ export function findByLibId(lib: LibraryExercise[], libId: string): LibraryExerc
 export function searchLibrary(
   lib: LibraryExercise[],
   q: string,
-  filter: { group?: MuscleGroup; equipment?: string } = {},
+  filter: { group?: MuscleGroup; equipment?: string; muscle?: string } = {},
 ): LibraryExercise[] {
   const words = normaliseName(q).split(' ').filter(Boolean)
   return lib
-    .filter((e) => (!filter.group || e.group === filter.group) && (!filter.equipment || e.equipment === filter.equipment))
+    .filter((e) => (!filter.group || e.group === filter.group) && (!filter.equipment || e.equipment === filter.equipment) &&
+        (!filter.muscle || e.primary.includes(filter.muscle)))
     .filter((e) => {
       const hay = normaliseName([e.name, ...e.aliases].join(' '))
       return words.every((w) => hay.includes(w))

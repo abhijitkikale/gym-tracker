@@ -15,6 +15,7 @@ test('splash renders first and hides the backup reminder', async () => {
 })
 
 test('tapping anywhere enters the app on the Today tab', async () => {
+  localStorage.setItem('gym.firstSeen', String(Date.now() - 5 * 86_400_000))
   fresh()
   await userEvent.click(screen.getByTestId('splash'))
   await waitFor(() => expect(screen.queryByTestId('splash')).not.toBeInTheDocument())

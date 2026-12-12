@@ -67,14 +67,14 @@ const entry = (libId: string, name: string, group: LibraryExercise['group'] = 'c
 const BENCH = 'chest-flat-barbell-bench-press'
 
 describe('library linking', () => {
-  it('links a starter once and never changes its id or group', async () => {
+  it('links a starter once, takes the library name, and never changes its id or group', async () => {
     const db = fresh()
     await seedExercises(db)
     const before = await db.exercises.get(BENCH)
     const n = await linkStarters(db, [entry('lib:bench', 'Barbell Bench Press')], { [BENCH]: 'lib:bench' })
     expect(n).toBe(1)
     const after = await db.exercises.get(BENCH)
-    expect(after).toEqual({ ...before, libId: 'lib:bench' })
+    expect(after).toEqual({ ...before, libId: 'lib:bench', name: 'Barbell Bench Press' })
   })
   it('is idempotent', async () => {
     const db = fresh()

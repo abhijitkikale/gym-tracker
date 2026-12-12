@@ -35,6 +35,7 @@ test('More tab opens Body sizes and Back returns', async () => {
 })
 
 test('backup reminder shows when never backed up, Later hides it', async () => {
+  localStorage.setItem('gym.firstSeen', String(Date.now() - 5 * 86_400_000))
   render(<App db={new GymDb(`t-${newId()}`)} />)
   expect(await screen.findByRole('region', { name: 'Backup reminder' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Later' }))
@@ -42,6 +43,7 @@ test('backup reminder shows when never backed up, Later hides it', async () => {
 })
 
 test('Back up now opens Settings', async () => {
+  localStorage.setItem('gym.firstSeen', String(Date.now() - 5 * 86_400_000))
   render(<App db={new GymDb(`t-${newId()}`)} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Back up now' }))
   expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
@@ -169,4 +171,11 @@ test('the first open offers the home-screen install before anything else, and as
   render(<App wizard db={db} />)
   expect(await screen.findByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
   expect(screen.queryByRole('dialog', { name: 'Add to home screen' })).not.toBeInTheDocument()
+})
+
+test('a brand-new user is not nagged to back up on the first day', async () => {
+  localStorage.removeItem('gym.firstSeen')
+  render(<App db={new GymDb(`t-${newId()}`)} />)
+  await screen.findByRole('heading', { name: 'Today' })
+  expect(screen.queryByRole('region', { name: 'Backup reminder' })).not.toBeInTheDocument()
 })

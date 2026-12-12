@@ -1,0 +1,142 @@
+import { useMemo, useState } from 'react'
+import { DAY_TYPES, dayTypeGroups, dayTypeLabel } from '../lib/dayTypes'
+import { STARTER_LIB_MAP } from '../data/starterLibMap'
+import type { LibraryExercise } from '../data/libraryTypes'
+import type { GymDb } from '../db/db'
+import type { Exercise } from '../db/types'
+import { suggestByPart } from '../lib/dayParts'
+import { libImageUrls } from '../lib/libImages'
+import { searchLibrary } from '../lib/library'
+import { muscleLabel } from '../lib/muscles'
+import BodyMap from './BodyMap'
+import MissingExercise from './MissingExercise'
+
+const TYPE_CHIPS = DAY_TYPES.filter((d) => ['push', 'pull', 'legs', 'upper', 'lower', 'full'].includes(d.id))
+
+interface Props {
+  db: GymDb
+  lib: LibraryExercise[]
+  /** many: tick boxes that add and remove. one: choose a single exercise. */
+  mode: 'many' | 'one'
+  isPicked: (e: LibraryExercise) => boolean
+  onPick: (e: LibraryExercise) => void
+  dayType?: string
+  /** When given, the Push / Pull / Legs chips are shown and this is called when one is tapped. */
+  onDayType?: (t: string) => void
+  /** Own exercises (no library entry) to show as a short list. */
+  own?: { id: string; name: string }[]
+  onPickOwn?: (id: string) => void
+  isOwnPicked?: (id: string) => boolean
+  onCreated: (row: Exercise) => void
+}
+
+/** One way to choose an exercise everywhere: day type, then parts of the muscles, then the body map, the library, and adding your own. */
+export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayType, onDayType, own = [], onPickOwn, isOwnPicked, onCreated }: Props) {
+  const [q, setQ] = useState('')
+  const [muscle, setMuscle] = useState('')
+  const [more, setMore] = useState(8)
+  const [missing, setMissing] = useState(false)
+  const groups = dayTypeGroups(dayType)
+  const pool = useMemo(() => (groups.length ? lib.filter((e) => groups.includes(e.group)) : lib), [lib, groups])
+  const common = useMemo(() => new Set(Object.values(STARTER_LIB_MAP)), [])
+  const sections = useMemo(() => suggestByPart(dayType, pool, common), [dayType, pool, common])
+  const byMuscle = muscle ? searchLibrary(lib, q, { muscle }) : []
+  const results = muscle ? byMuscle.slice(0, more) : q.trim() ? searchLibrary(lib, q).slice(0, 8) : []
+  const verb = mode === 'many' ? 'Add' : 'Choose'
+
+  const row = (e: LibraryExercise) => (
+    <li key={e.libId}>
+      <label className="lib-row">
+        <input
+          type="checkbox"
+          checked={isPicked(e)}
+          onChange={() => onPick(e)}
+          aria-label={`${mode === 'many' ? 'Tick' : 'Choose'} ${e.name}`}
+        />
+        {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+        <span>{e.name}</span>
+      </label>
+    </li>
+  )
+
+  return (
+    <div className="exercise-picker">
+      {onDayType && (
+        <>
+          <p className="muted">What are you training?</p>
+          <div className="chip-row" role="group" aria-label="Type of day">
+            {TYPE_CHIPS.map((t) => (
+              <button key={t.id} type="button" aria-pressed={dayType === t.id} onClick={() => onDayType(dayType === t.id ? '' : t.id)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {sections.length > 0 && (
+        <>
+          <h3>{dayTypeLabel(dayType)} day: {mode === 'many' ? 'tick what you want' : 'choose one'}</h3>
+          {sections.map((sec) => (
+            <div key={sec.label}>
+              <h4 className="part-head">{sec.label}</h4>
+              <ul className="sheet-list tick-list">{sec.items.map(row)}</ul>
+            </div>
+          ))}
+        </>
+      )}
+      {own.length > 0 && onPickOwn && (
+        <>
+          <h4 className="part-head">My own exercises</h4>
+          <ul className="sheet-list tick-list">
+            {own.map((o) => (
+              <li key={o.id}>
+                <label className="lib-row">
+                  <input type="checkbox" name={mode === 'one' ? 'picked-exercise' : undefined} checked={!!isOwnPicked?.(o.id)} onChange={() => onPickOwn(o.id)} aria-label={`${mode === 'many' ? 'Tick' : 'Choose'} ${o.name}`} />
+                  <span>{o.name}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="muted">Or pick a body part to see its exercises{muscle ? `: ${muscleLabel(muscle)}` : ''}.</p>
+      <BodyMap selected={muscle} onPick={(m) => { setMuscle(m); setMore(8) }} />
+      <label>
+        {verb} exercise
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the library" />
+      </label>
+      <ul className="sheet-list">
+        {results.map((e) => (
+          <li key={e.libId}>
+            <button type="button" className="lib-row" aria-label={`${verb} ${e.name}`} onClick={() => { onPick(e); setQ('') }}>
+              {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+              <span>{verb} {e.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {muscle && byMuscle.length > more && (
+        <button type="button" onClick={() => setMore((n) => n + 12)}>Show more {muscleLabel(muscle).toLowerCase()} exercises</button>
+      )}
+      {!missing ? (
+        <button type="button" onClick={() => setMissing(true)}>Can&apos;t find it? Add your own exercise</button>
+      ) : (
+        <MissingExercise
+          db={db}
+          lib={lib}
+          initialName={q}
+          onUseLibrary={(e) => {
+            onPick(e)
+            setMissing(false)
+            setQ('')
+          }}
+          onCreated={(e) => {
+            onCreated(e)
+            setMissing(false)
+            setQ('')
+          }}
+        />
+      )}
+    </div>
+  )
+}

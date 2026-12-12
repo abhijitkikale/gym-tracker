@@ -104,8 +104,9 @@ export async function resetAll(db: GymDb): Promise<void> {
   }
 }
 
-export function shouldRemindBackup(lastBackupAt: string | undefined, now: Date, days = 14): boolean {
-  if (!lastBackupAt) return true
+/** `firstSeen` (ms) stops a brand-new user being nagged before there is anything to lose: no reminder in the first 3 days. */
+export function shouldRemindBackup(lastBackupAt: string | undefined, now: Date, days = 14, firstSeen?: number): boolean {
+  if (!lastBackupAt) return firstSeen === undefined || now.getTime() - firstSeen >= 3 * 86_400_000
   const t = Date.parse(lastBackupAt)
   if (Number.isNaN(t)) return true
   return now.getTime() - t >= days * 86_400_000

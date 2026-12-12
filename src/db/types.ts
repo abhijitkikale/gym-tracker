@@ -133,6 +133,10 @@ export interface RoutineItem {
   restSec?: number
   note?: string
   supersetGroup?: number
+  /** Start with a lighter warm-up set. */
+  warmup?: boolean
+  /** End with a drop set. */
+  drop?: boolean
 }
 
 export interface Routine {

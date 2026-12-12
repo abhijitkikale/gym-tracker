@@ -39,10 +39,16 @@ export async function linkStarters(
     for (const e of lib) if (!byName.has(normaliseName(e.name))) byName.set(normaliseName(e.name), e)
     let linked = 0
     for (const row of rows) {
-      if (row.libId || row.custom) continue
+      if (row.custom) continue
+      if (row.libId) {
+        // keep one name everywhere: the library name
+        const own = findByLibId(lib, row.libId)
+        if (own && own.name !== row.name) await db.exercises.update(row.id, { name: own.name })
+        continue
+      }
       const target = (map[row.id] && findByLibId(lib, map[row.id])) || byName.get(normaliseName(row.name))
       if (!target || used.has(target.libId)) continue
-      await db.exercises.update(row.id, { libId: target.libId })
+      await db.exercises.update(row.id, { libId: target.libId, name: target.name })
       used.add(target.libId)
       linked++
     }

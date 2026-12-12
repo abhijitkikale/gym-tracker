@@ -15,6 +15,8 @@ interface Props {
   icon?: ReactNode
   /** Visual only: label without the unit. */
   compact?: boolean
+  /** Visual only: skip the "of N" line under a compact ring. */
+  hideGoal?: boolean
 }
 
 const R = 40
@@ -25,7 +27,7 @@ const TONES = {
   blue: ['#2f6bff', '#7fa6ff'],
 } as const
 
-export default function Ring({ value, goal, label, unit, tone = 'mix', size = 112, sub, icon, compact }: Props) {
+export default function Ring({ value, goal, label, unit, tone = 'mix', size = 112, sub, icon, compact, hideGoal }: Props) {
   const gradId = `ring-grad-${useId().replace(/:/g, '')}`
   const hasGoal = goal !== undefined && goal > 0
   const fraction = hasGoal ? Math.min(Math.max(value / goal, 0), 1) : 0
@@ -80,6 +82,11 @@ export default function Ring({ value, goal, label, unit, tone = 'mix', size = 11
         {icon}
         {compact ? label : `${label} (${unit})`}
       </div>
+      {compact && hasGoal && !hideGoal && (
+        <div className="ring-detail" aria-hidden="true">
+          {`of ${goal}`}
+        </div>
+      )}
     </div>
   )
 }

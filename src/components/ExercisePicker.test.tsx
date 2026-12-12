@@ -1,0 +1,37 @@
+import 'fake-indexeddb/auto'
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { expect, it } from 'vitest'
+import ExercisePicker from './ExercisePicker'
+import { openDb } from '../db/db'
+import type { GymDb } from '../db/db'
+import { loadLibrary } from '../lib/library'
+
+function Host({ lib, db }: { lib: Awaited<ReturnType<typeof loadLibrary>>; db: GymDb }) {
+  const [type, setType] = useState('')
+  const [picked, setPicked] = useState('')
+  return (
+    <>
+      <ExercisePicker db={db} lib={lib} mode="one" dayType={type} onDayType={setType} isPicked={(e) => e.libId === picked} onPick={(e) => setPicked(e.libId)} onCreated={() => {}} />
+      <p data-testid="picked">{picked}</p>
+    </>
+  )
+}
+
+it('type, then parts, then choose one; the library search and duplicate hint work too', async () => {
+  const lib = await loadLibrary()
+  const db = openDb(`t-picker-${Date.now()}`)
+  render(<Host lib={lib} db={db} />)
+  expect(screen.queryByText('Upper chest')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Push' }))
+  expect(screen.getByText('Upper chest')).toBeInTheDocument()
+  const first = screen.getAllByRole('checkbox')[0]
+  fireEvent.click(first)
+  expect(screen.getByTestId('picked').textContent).toMatch(/^lib:/)
+  expect((first as HTMLInputElement).checked).toBe(true)
+  // adding your own warns when it is already in the library
+  await userEvent.click(screen.getByRole('button', { name: /Add your own exercise/ }))
+  await userEvent.type(screen.getByLabelText('Exercise name'), 'barbell bench press')
+  expect(screen.getAllByRole('button', { name: /^Use / }).length).toBeGreaterThan(0)
+})

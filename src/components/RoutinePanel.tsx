@@ -10,6 +10,9 @@ import { loadLibrary, searchLibrary } from '../lib/library'
 import { parsePositive } from '../lib/validate'
 import { progressionHint } from '../lib/plates'
 import MissingExercise from './MissingExercise'
+import { usePersisted } from '../lib/persist'
+import { libImageUrls } from '../lib/libImages'
+import ExerciseLinks from './ExerciseLinks'
 import { addCardio, addSet, deleteSet, lastTime } from '../db/workoutRepo'
 import { newRecords, volumeKg, type NewRecord } from '../lib/summary'
 import { displayToKg, kgToDisplay } from '../lib/units'
@@ -51,15 +54,18 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
   const [summary, setSummary] = useState<Summary | null>(null)
   const [hints, setHints] = useState<Record<number, string>>({})
   const [last, setLast] = useState<Record<string, SetEntry[]>>({})
-  const [drafts, setDrafts] = useState<Record<string, { w?: string; r?: string }>>({})
-  const [delta, setDelta] = useState<Record<string, number>>({})
-  const [skipped, setSkipped] = useState<string[]>([])
-  const [extra, setExtra] = useState<ResolvedItem[]>([])
+  // Everything typed is kept on the phone straight away, so a locked screen or a reload loses nothing.
+  const dk = `ws.${routineId}.${date}`
+  const [drafts, setDrafts] = usePersisted<Record<string, { w?: string; r?: string }>>(`${dk}.drafts`, {})
+  const [delta, setDelta] = usePersisted<Record<string, number>>(`${dk}.delta`, {})
+  const [skipped, setSkipped] = usePersisted<string[]>(`${dk}.skipped`, [])
+  const [extra, setExtra] = usePersisted<ResolvedItem[]>(`${dk}.extra`, [])
+  const [special, setSpecial] = usePersisted<Record<string, { w?: boolean; d?: boolean }>>(`${dk}.special`, {})
   const [all, setAll] = useState<Routine[]>([])
   const [lib, setLib] = useState<LibraryExercise[]>([])
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
-  const [mins, setMins] = useState<Record<string, string>>({})
+  const [mins, setMins] = usePersisted<Record<string, string>>(`${dk}.mins`, {})
   const [missing, setMissing] = useState(false)
   const unit = profile.weightUnit
 
@@ -111,6 +117,22 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
   const allItems = [...items, ...extra]
   const hidden = (it: ResolvedItem) => !!it.exercise && skipped.includes(it.exercise.id) && loggedFor(it.exercise.id).length === 0
 
+  /** Warm-up and drop set flags for an exercise: what the person chose today, else what the plan says. */
+  const planOf = (it: ResolvedItem) => {
+    const id = it.exercise?.id ?? ''
+    const sp = special[id] ?? {}
+    const wu = sp.w ?? !!it.item.warmup
+    const dr = sp.d ?? !!it.item.drop
+    const target = Math.max(1, it.item.sets + (id ? delta[id] ?? 0 : 0))
+    const rows = Math.max(target + (wu ? 1 : 0) + (dr ? 1 : 0), id ? loggedFor(id).length : 0)
+    const kindOf = (row: number): 'warmup' | 'drop' | 'work' => (wu && row === 0 ? 'warmup' : dr && row === rows - 1 && row > (wu ? 0 : -1) ? 'drop' : 'work')
+    return { wu, dr, target, rows, kindOf }
+  }
+  const extrasOf = (it: ResolvedItem, row: number) => {
+    const k = planOf(it).kindOf(row)
+    return { ...(session ? { sessionId: session.id } : {}), ...(k === 'warmup' ? { warmup: true } : {}), ...(k === 'drop' ? { note: 'drop set' } : {}) }
+  }
+
   /** Weight and reps shown for a row: what was typed, else the same set last time, else blank weight and the low end of the rep range. */
   const shown = (it: ResolvedItem, row: number) => {
     const id = it.exercise?.id ?? ''
@@ -143,7 +165,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
       return false
     }
     setError('')
-    await addSet(db, profile.id, date, it.exercise.id, displayToKg(w, unit), r, undefined, session ? { sessionId: session.id } : undefined)
+    await addSet(db, profile.id, date, it.exercise.id, displayToKg(w, unit), r, undefined, extrasOf(it, row))
     setDrafts((d) => {
       const { [`${it.exercise!.id}:${row}`]: _gone, ...rest } = d
       return rest
@@ -186,7 +208,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
         break
       }
       setError('')
-      await addSet(db, profile.id, date, id, displayToKg(w, unit), r, undefined, session ? { sessionId: session.id } : undefined)
+      await addSet(db, profile.id, date, id, displayToKg(w, unit), r, undefined, extrasOf(it, row))
     }
     onChanged?.()
   }
@@ -279,8 +301,8 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
         if (hidden(it)) {
           return (
             <div key={`${it.name}-${i}`} className="ws-item ws-skipped">
-              <strong>{it.name}</strong> <span className="muted">Skipped today</span>{' '}
-              <button type="button" aria-label={`Undo skip ${it.name}`} onClick={() => setSkipped((sk) => sk.filter((x) => x !== id))}>
+              <strong>{it.name}</strong> <span className="muted">Removed from today</span>{' '}
+              <button type="button" aria-label={`Undo remove ${it.name}`}onClick={() => setSkipped((sk) => sk.filter((x) => x !== id))}>
                 Undo
               </button>
             </div>
@@ -307,20 +329,27 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
                   Save
                 </button>
               </div>
+              {doneC.length === 0 && (
+                <div className="ws-actions">
+                  <button type="button" className="ws-remove" aria-label={`Remove ${it.name} from today`} onClick={() => setSkipped((sk) => [...sk, id])}>
+                    Remove exercise
+                  </button>
+                </div>
+              )}
             </div>
           )
         }
         const logged = id ? loggedFor(id) : []
-        const target = Math.max(1, it.item.sets + (id ? delta[id] ?? 0 : 0))
-        const rows = Math.max(target, logged.length)
+        const { wu, dr, target, rows, kindOf } = planOf(it)
         return (
           <div key={`${it.name}-${i}`} className="ws-item" role="group" aria-label={it.name}>
             <div className="ws-head">
               <strong>{it.name}</strong>{' '}
               <span className="muted">
-                {doneFor(id)} of {target} sets · {it.item.repsMin === it.item.repsMax ? it.item.repsMin : `${it.item.repsMin}-${it.item.repsMax}`} reps
+                {doneFor(id)} of {target + (dr ? 1 : 0)} sets · {it.item.repsMin === it.item.repsMax ? it.item.repsMin : `${it.item.repsMin}-${it.item.repsMax}`} reps
               </span>
             </div>
+            <ExerciseHelp name={it.name} libId={it.exercise?.libId ?? it.item.libId} group={it.exercise?.group} videoUrl={it.exercise?.videoUrl} />
             {hints[items.indexOf(it)] && <p className="muted hint">{hints[items.indexOf(it)]}</p>}
             {!id ? (
               <p className="muted hint">This exercise could not be loaded. Log it with the exercise picker below.</p>
@@ -337,9 +366,11 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
                   const done = logged[row]
                   const v = done ? { w: String(kgToDisplay(done.weightKg, unit)), r: String(done.reps) } : shown(it, row)
                   const isNext = row === logged.length
+                  const kind = done ? (done.warmup ? 'warmup' : done.note === 'drop set' ? 'drop' : 'work') : kindOf(row)
+                  const label = kind === 'warmup' ? 'W' : kind === 'drop' ? 'D' : String(row + 1 - (wu ? 1 : 0))
                   return (
                     <div key={row} className={`ws-row${done ? ' done' : ''}`}>
-                      <span className="ws-no">{row + 1}</span>
+                      <span className="ws-no" title={kind === 'warmup' ? 'Warm-up set' : kind === 'drop' ? 'Drop set' : undefined}>{label}</span>
                       <input
                         inputMode="decimal"
                         aria-label={`Weight (${unit}) for ${it.name} set ${row + 1}`}
@@ -389,8 +420,18 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
                     </button>
                   )}
                   {logged.length === 0 && (
-                    <button type="button" aria-label={`Skip ${it.name} today`} onClick={() => setSkipped((sk) => [...sk, id])}>
-                      Skip today
+                    <button type="button" aria-label={`${wu ? 'Remove' : 'Add'} warm-up set for ${it.name}`} onClick={() => setSpecial((m) => ({ ...m, [id]: { ...m[id], w: !wu } }))}>
+                      {wu ? '- Warm-up' : '+ Warm-up'}
+                    </button>
+                  )}
+                  {(!dr || logged.length < rows) && (
+                    <button type="button" aria-label={`${dr ? 'Remove' : 'Add'} drop set for ${it.name}`} onClick={() => setSpecial((m) => ({ ...m, [id]: { ...m[id], d: !dr } }))}>
+                      {dr ? '- Drop set' : '+ Drop set'}
+                    </button>
+                  )}
+                  {logged.length === 0 && (
+                    <button type="button" className="ws-remove" aria-label={`Remove ${it.name} from today`} onClick={() => setSkipped((sk) => [...sk, id])}>
+                      Remove exercise
                     </button>
                   )}
                 </div>
@@ -422,5 +463,24 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
         Finish workout
       </button>
     </section>
+  )
+}
+
+/** Pictures and video links for one exercise, folded away until opened. */
+function ExerciseHelp({ name, libId, group, videoUrl }: { name: string; libId?: string; group?: string; videoUrl?: string }) {
+  const pics = libImageUrls(libId)
+  return (
+    <details className="ex-help">
+      <summary>Photos and video</summary>
+      {pics.length > 0 && (
+        <div className="lib-thumbs">
+          {pics.map((u, i) => (
+            <img key={u} src={u} alt={`${name} ${i === 0 ? 'start' : 'end'} position`} loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />
+          ))}
+        </div>
+      )}
+      <ExerciseLinks name={name} group={group} videoUrl={videoUrl} />
+      {pics.length > 0 && <p className="credit">Pictures: free-exercise-db (public domain).</p>}
+    </details>
   )
 }

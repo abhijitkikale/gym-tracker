@@ -18,13 +18,29 @@ import WizardScreen from './screens/WizardScreen'
 import HelpSheet from './components/HelpSheet'
 import WelcomeGuide, { guideSeen, markGuideSeen } from './components/WelcomeGuide'
 import { needsWizard } from './lib/wizard'
-import { loadNav, NAV_MAX_AGE_MS, saveNav } from './lib/navState'
+import { loadNav, sameDay, saveNav } from './lib/navState'
+import { toDateKey } from './lib/dateKey'
+import { finishSession } from './db/sessionRepo'
 import InstallChooser, { installAsked } from './components/InstallChooser'
 import { currentInstallKind } from './lib/install'
 import WalkScreen from './screens/WalkScreen'
 
+/** When this phone first opened the app (remembered on the phone), so a new user is not nagged to back up on day one. */
+function firstSeenMs(): number | undefined {
+  try {
+    const k = 'gym.firstSeen'
+    const v = Number(localStorage.getItem(k))
+    if (Number.isFinite(v) && v > 0) return v
+    const now = Date.now()
+    localStorage.setItem(k, String(now))
+    return now
+  } catch {
+    return undefined
+  }
+}
+
 export default function App({ db: injected, splash = false, privacy = false, wizard = false }: { db?: GymDb; splash?: boolean; privacy?: boolean; wizard?: boolean } = {}) {
-  // Production only: reopen on the screen the user left, if that was under 30 minutes ago.
+  // Production only: reopen on the screen the user left, if that was earlier today. The first open of a new day starts at the first screen.
   const [resume] = useState(() => (wizard ? loadNav() : null))
   // Held in memory only: a new page load shows the splash again (unless resuming); tab switches never do.
   const [splashUp, setSplashUp] = useState(splash && !resume)
@@ -46,6 +62,9 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
   const [installUp, setInstallUp] = useState(() => wizard && !installAsked() && currentInstallKind(false) !== 'installed')
   const [helpOpen, setHelpOpen] = useState(false)
   const [moreTopic, setMoreTopic] = useState('more')
+  // An unfinished workout from today: ask on opening whether to carry on.
+  const [unfinished, setUnfinished] = useState<{ id: string; routineId: string; name: string } | null>(null)
+  const asked = useRef(false)
   const [welcomeUp, setWelcomeUp] = useState(() => wizard && !guideSeen())
   const onMoreView = useCallback((v: string) => setMoreTopic(v === 'menu' ? 'more' : v), [])
   const updateAvailable = useUpdateAvailable()
@@ -67,6 +86,23 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
       cancelled = true
     }
   }, [db, wizard])
+
+  useEffect(() => {
+    if (!wizard || !profile || wizardUp || splashUp || privacyUp || installUp || asked.current) return
+    asked.current = true
+    const today = toDateKey(new Date())
+    db.sessions
+      .where('[profileId+date]')
+      .equals([profile.id, today])
+      .filter((x) => !x.endedAt && !!x.routineId)
+      .first()
+      .then((open) => {
+        if (!open?.routineId) return
+        if (gymDate === today && gymOpts.routineId === open.routineId) return // already on it
+        setUnfinished({ id: open.id, routineId: open.routineId, name: open.name ?? 'your workout' })
+      })
+      .catch(() => {})
+  }, [wizard, profile, wizardUp, splashUp, privacyUp, installUp, db, gymDate, gymOpts.routineId])
 
   useEffect(() => {
     const theme = profile?.theme === 'light' ? 'light' : 'dark'
@@ -156,8 +192,8 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
     }
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') return save()
-      const age = Date.now() - lastSaved.current
-      if (age > NAV_MAX_AGE_MS) {
+      if (!sameDay(Date.now(), lastSaved.current)) {
+        setSplashUp(splash)
         setWalkOpen(false)
         setGymDate(null)
         setMoreKey((k) => k + 1)
@@ -172,7 +208,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', save)
     }
-  }, [wizard])
+  }, [wizard, splash])
   useEffect(() => {
     if (wizard) saveNav(navRef.current)
     lastSaved.current = Date.now()
@@ -183,7 +219,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
   return (
     <>
       <div className="app-bg" data-bg={bgKind} aria-hidden="true" />
-      {!splashUp && !privacyUp && profile && !reminderHidden && shouldRemindBackup(profile.lastBackupAt, new Date()) && (
+      {!splashUp && !privacyUp && profile && !reminderHidden && shouldRemindBackup(profile.lastBackupAt, new Date(), 14, firstSeenMs()) && (
         <div role="region" aria-label="Backup reminder" className="card backup-banner">
           <span>It has been a while since your last backup.</span>{' '}
           <button
@@ -199,6 +235,34 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           </button>{' '}
           <button type="button" onClick={() => setReminderHidden(true)}>
             Later
+          </button>
+        </div>
+      )}
+      {unfinished && !splashUp && !privacyUp && !wizardUp && !installUp && (
+        <div role="dialog" aria-label="Continue your workout" className="card backup-banner continue-card">
+          <strong>Continue from where you left?</strong>
+          <p className="muted">You started {unfinished.name} today and have not finished it.</p>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              openGym(toDateKey(new Date()), { routineId: unfinished.routineId })
+              setUnfinished(null)
+            }}
+          >
+            Continue workout
+          </button>{' '}
+          <button type="button" onClick={() => setUnfinished(null)}>
+            Not now
+          </button>{' '}
+          <button
+            type="button"
+            onClick={() => {
+              void finishSession(db, unfinished.id)
+              setUnfinished(null)
+            }}
+          >
+            End it
           </button>
         </div>
       )}
@@ -218,6 +282,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           <WizardScreen
             db={db}
             profile={profile}
+            persist={wizard}
             onDone={(p) => {
               setProfile(p)
               setWizardUp(false)

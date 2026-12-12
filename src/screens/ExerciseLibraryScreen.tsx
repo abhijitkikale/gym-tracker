@@ -1,6 +1,10 @@
 import { sentence } from '../lib/text'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import BodyMap from '../components/BodyMap'
+import SimilarHint from '../components/SimilarHint'
 import ExerciseDetail from '../components/ExerciseDetail'
+import { libImageUrls } from '../lib/libImages'
+import { muscleLabel } from '../lib/muscles'
 import type { LibraryExercise } from '../data/libraryTypes'
 import type { GymDb } from '../db/db'
 import { addCustomExercise, listExercises } from '../db/exerciseRepo'
@@ -28,6 +32,7 @@ export default function ExerciseLibraryScreen({
   const [q, setQ] = useState('')
   const [groupFilter, setGroupFilter] = useState<MuscleGroup | 'all'>('all')
   const [equipment, setEquipment] = useState('')
+  const [muscle, setMuscle] = useState('')
   const [shown, setShown] = useState(PAGE)
   const [open, setOpen] = useState<Item | null>(null)
   const [name, setName] = useState('')
@@ -57,16 +62,17 @@ export default function ExerciseLibraryScreen({
     const fromLib = searchLibrary(lib, q, {
       group: groupFilter === 'all' ? undefined : groupFilter,
       equipment: equipment || undefined,
+      muscle: muscle || undefined,
     }).map<Item>((e) => ({ key: e.libId, name: e.name, group: e.group, entry: e, row: byLib.get(e.libId) }))
     // Own exercises and starters that are not in the library.
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
     const others = rows
       .filter((r) => !r.libId)
-      .filter((r) => (groupFilter === 'all' || r.group === groupFilter) && !equipment)
+      .filter((r) => (groupFilter === 'all' || r.group === groupFilter) && !equipment && !muscle)
       .filter((r) => words.every((w) => r.name.toLowerCase().includes(w)))
       .map<Item>((r) => ({ key: r.id, name: r.name, group: r.group, row: r }))
     return [...others, ...fromLib]
-  }, [rows, lib, q, groupFilter, equipment])
+  }, [rows, lib, q, groupFilter, equipment, muscle])
 
   const add = async () => {
     setError('')
@@ -91,6 +97,15 @@ export default function ExerciseLibraryScreen({
         Back
       </button>
       <h1>Exercise library</h1>
+      <p className="muted">Tap a muscle to see its exercises.{muscle ? ` Showing: ${muscleLabel(muscle)}.` : ''}</p>
+      <BodyMap selected={muscle} onPick={(m) => { setMuscle(m); setShown(PAGE) }} />
+      <div className="chip-row" role="group" aria-label="Equipment">
+        {equipmentOptions.map((eq) => (
+          <button key={eq} type="button" aria-pressed={equipment === eq} onClick={() => { setEquipment(equipment === eq ? '' : eq); setShown(PAGE) }}>
+            {sentence(eq)}
+          </button>
+        ))}
+      </div>
       <label>
         Search
         <input value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE) }} placeholder="Name or muscle" />
@@ -106,23 +121,15 @@ export default function ExerciseLibraryScreen({
           ))}
         </select>
       </label>{' '}
-      <label>
-        Equipment
-        <select value={equipment} onChange={(e) => { setEquipment(e.target.value); setShown(PAGE) }}>
-          <option value="">Any</option>
-          {equipmentOptions.map((eq) => (
-            <option key={eq} value={eq}>
-              {sentence(eq)}
-            </option>
-          ))}
-        </select>
-      </label>
       <p className="muted">{items.length} exercises</p>
       <ul className="sheet-list">
         {items.slice(0, shown).map((it) => (
           <li key={it.key}>
-            <button type="button" onClick={() => setOpen(it)}>
-              {it.name} <span className="muted">{sentence(it.group)}</span>
+            <button type="button" className="lib-row" onClick={() => setOpen(it)}>
+              {libImageUrls(it.entry?.libId)[0] && <img src={libImageUrls(it.entry?.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+              <span>
+                {it.name} <span className="muted">{sentence(it.group)}</span>
+              </span>
             </button>
           </li>
         ))}
@@ -142,6 +149,7 @@ export default function ExerciseLibraryScreen({
         Exercise name
         <input value={name} onChange={(e) => setName(e.target.value)} />
       </label>{' '}
+      <SimilarHint name={name} lib={lib} onUse={(e) => { setQ(e.name); setName('') }} />
       <label>
         Group
         <select value={group} onChange={(e) => setGroup(e.target.value as MuscleGroup)}>

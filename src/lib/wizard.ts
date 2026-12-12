@@ -1,4 +1,5 @@
 import type { Profile } from '../db/types'
+import { ROUTINE_TEMPLATES } from '../data/routineTemplates'
 
 export interface Answers {
   name?: string
@@ -49,7 +50,13 @@ export function recommendTemplate(a: Answers): Recommendation {
   const days = a.daysPerWeek ?? 3
   const eq = a.equipment ?? []
   const homeOnly = eq.length > 0 && !eq.includes('gym')
+  if (homeOnly && days >= 5) return { templateId: 'home-cardio-5', reason: 'You train at home five days a week: three dumbbell days plus two cardio days.' }
   if (homeOnly) return { templateId: 'home-dumbbell-3', reason: 'You train at home with dumbbells, so this plan needs nothing else.' }
+  if (days >= 5) {
+    return a.level === 'beginner'
+      ? { templateId: 'upper-lower-cardio-5', reason: 'Five days a week: four strength days plus one cardio day, easy on a beginner.' }
+      : { templateId: days >= 6 ? 'ppl-6' : 'body-part-5', reason: days >= 6 ? 'Six days fit push, pull and legs twice a week.' : 'Five days fit one muscle focus a day, with plenty of exercises for each.' }
+  }
   if (days <= 2) return { templateId: 'full-body-3', reason: 'With two days a week, full-body sessions train every muscle each time you go.' }
   if (a.level === 'beginner') {
     return { templateId: 'beginner-machines-3', reason: 'Machines are the easiest way to learn the movements safely while you build a base.' }
@@ -97,6 +104,14 @@ export function recommendTemplates(a: Answers): Recommendation[] {
   add(ALT[best.templateId], 'A different way to split your week if you prefer it.')
   add(home ? 'home-cardio-5' : 'full-body-3', 'Another option to compare.')
   add(home ? 'home-dumbbell-3' : 'ppl-3', 'Another option to compare.')
+  const days = a.daysPerWeek ?? 3
+  if (days >= 5) {
+    // Five or more days: never offer a plan with fewer than five.
+    const long = ROUTINE_TEMPLATES.filter((t) => t.daysPerWeek >= 5 && (home ? t.equipment !== 'Full gym' : t.equipment === 'Full gym' || t.id === 'fat-loss-5' || t.id === 'upper-lower-cardio-5'))
+    const kept = out.filter((o) => (ROUTINE_TEMPLATES.find((t) => t.id === o.templateId)?.daysPerWeek ?? 0) >= 5)
+    for (const t of long) if (kept.length < 3 && !kept.some((k) => k.templateId === t.id)) kept.push({ templateId: t.id, reason: 'Another plan for five or more days a week.' })
+    return kept.slice(0, 3)
+  }
   return out.slice(0, 3)
 }
 

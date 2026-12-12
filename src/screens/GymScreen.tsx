@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePersisted } from '../lib/persist'
 import type { GymDb } from '../db/db'
 import { ensureExerciseForLib, listExercises } from '../db/exerciseRepo'
 import type { LibraryExercise } from '../data/libraryTypes'
@@ -27,6 +28,8 @@ import { PhotoSlice } from '../components/Photo'
 import { photos } from '../assets/photos'
 import RepCounterPanel from '../components/RepCounterPanel'
 import { GROUP_OPTIONS, type GroupFilter } from '../lib/groups'
+import ExercisePicker from '../components/ExercisePicker'
+import ExerciseLinks from '../components/ExerciseLinks'
 import { matchExercise } from '../lib/matchExercise'
 import { displayToKg, kgToDisplay } from '../lib/units'
 import { parsePositive } from '../lib/validate'
@@ -120,8 +123,8 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const [library, setLibrary] = useState<LibraryExercise[]>([])
   const [sessionId, setSessionId] = useState<string | undefined>()
   const [warmup, setWarmup] = useState(false)
-  const [rpe, setRpe] = useState('')
-  const [note, setNote] = useState('')
+  const [rpe, setRpe] = usePersisted(`gym.rpe.${date}`, '')
+  const [note, setNote] = usePersisted(`gym.note.${date}`, '')
   const [routineSaved, setRoutineSaved] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveName, setSaveName] = useState('')
@@ -133,13 +136,14 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   }, [routineId]) // eslint-disable-line react-hooks/exhaustive-deps
   const [showGuide, setShowGuide] = useState(false)
   const [exerciseId, setExerciseId] = useState('')
+  const [dayType, setDayType] = usePersisted(`gym.type.${date}`, '')
   const [group, setGroup] = useState<GroupFilter>(loadGroup)
   const [sets, setSets] = useState<SetEntry[]>([])
   const [cardio, setCardio] = useState<CardioEntry[]>([])
   const [last, setLast] = useState<SetEntry[] | null>(null)
 
-  const [weight, setWeight] = useState('')
-  const [reps, setReps] = useState('')
+  const [weight, setWeight] = usePersisted(`gym.weight.${date}`, '')
+  const [reps, setReps] = usePersisted(`gym.reps.${date}`, '')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [pending, setPending] = useState<Pending | null>(null)
@@ -500,7 +504,34 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
         </div>
       )}
 
-      <div className="card">
+      <div className="card" aria-label="Choose an exercise">
+        <h2>Choose an exercise</h2>
+        <ExercisePicker
+          db={db}
+          lib={library}
+          mode="one"
+          dayType={dayType}
+          onDayType={setDayType}
+          isPicked={(e) => !!exerciseId && exercises.find((x) => x.id === exerciseId)?.libId === e.libId}
+          onPick={(e) =>
+            void ensureExerciseForLib(db, e).then(async (row) => {
+              setExercises(await listExercises(db))
+              selectExercise(row.id)
+            })
+          }
+          own={exercises.filter((x) => !x.libId && x.group !== 'cardio').map((x) => ({ id: x.id, name: x.name }))}
+          onPickOwn={selectExercise}
+          isOwnPicked={(id) => id === exerciseId}
+          onCreated={(row) =>
+            void listExercises(db).then((l) => {
+              setExercises(l)
+              selectExercise(row.id)
+            })
+          }
+        />
+      </div>
+      <details className="card classic-pick">
+        <summary>Or pick from a plain list</summary>
         <label className="wide">
           Muscle group
           <select value={group} onChange={(e) => changeGroup(e.target.value as GroupFilter)}>
@@ -545,12 +576,16 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
           </div>
         )}
         {info && <p className="muted">{info}</p>}
-      </div>
+      </details>
 
       {exerciseId && (
         <div className="card">
           <h2>{nameOf(exerciseId)}</h2>
-          <button type="button" onClick={() => setShowGuide(true)}>How to do it</button>
+          {(() => {
+            const row = exercises.find((x) => x.id === exerciseId)
+            const entry = row?.libId ? findByLibId(library, row.libId) : undefined
+            return <ExerciseLinks name={nameOf(exerciseId)} muscle={entry?.primary[0]} group={row?.group} videoUrl={row?.videoUrl} />
+          })()}
           <p className="muted">
             {last
               ? `Last time: ${last.map((s) => `${kgToDisplay(s.weightKg, unit)} ${unit} × ${s.reps}`).join(', ')}`

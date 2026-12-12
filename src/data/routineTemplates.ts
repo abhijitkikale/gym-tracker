@@ -252,3 +252,64 @@ ROUTINE_TEMPLATES.push(
     [cardioDay('Steady cardio', it('cardio-walk', 'Walking', 1, 30, 45)), cardioDay('Intervals', it('cardio-hiit', 'HIIT', 1, 15, 20))],
   ),
 )
+
+ROUTINE_TEMPLATES.push(
+  {
+    id: 'ppl-6',
+    name: 'Push / Pull / Legs, 6 days',
+    description: 'Push, pull and legs, run twice through the week.',
+    why: 'Every muscle is trained twice a week with a day of focus each time. Best when you can train six days and recover well.',
+    level: 'intermediate',
+    daysPerWeek: 6,
+    equipment: 'Full gym',
+    routines: [
+      ...base('ppl-3').routines.map((r) => ({ ...r, name: `${r.name} A` })),
+      {
+        name: 'Push B',
+        items: [
+          it('incline-dumbbell-press', 'Incline Dumbbell Press', 4, 8, 10),
+          it('dumbbell-shoulder-press', 'Dumbbell Shoulder Press', 3, 8, 12),
+          it('cable-crossover', 'Cable Crossover', 3, 12, 15, 60),
+          it('front-dumbbell-raise', 'Front Dumbbell Raise', 3, 12, 15, 60),
+          it('triceps-pushdown-rope-attachment', 'Triceps Pushdown (Rope)', 3, 10, 15, 60),
+        ],
+      },
+      {
+        name: 'Pull B',
+        items: [
+          it('pullups', 'Pull-Ups', 4, 6, 10, 120),
+          it('one-arm-dumbbell-row', 'One-Arm Dumbbell Row', 3, 8, 12),
+          it('face-pull', 'Face Pull', 3, 12, 15, 60),
+          it('preacher-curl', 'Preacher Curl', 3, 8, 12, 60),
+          it('dumbbell-shrug', 'Dumbbell Shrug', 3, 10, 15, 60),
+        ],
+      },
+      {
+        name: 'Legs B',
+        items: [
+          it('leg-press', 'Leg Press', 4, 10, 12),
+          it('romanian-deadlift', 'Romanian Deadlift', 3, 8, 10, 120),
+          it('goblet-squat', 'Goblet Squat', 3, 10, 12),
+          it('lying-leg-curls', 'Lying Leg Curls', 3, 10, 12, 60),
+          it('standing-calf-raises', 'Standing Calf Raises', 4, 12, 15, 60),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'body-part-5',
+    name: 'Body-part split, 5 days',
+    description: 'One focus a day: chest, back, shoulders, arms and legs.',
+    why: 'Each day is about one muscle group, with plenty of exercises for it. Good when you train five days and like a longer session.',
+    level: 'intermediate',
+    daysPerWeek: 5,
+    equipment: 'Full gym',
+    routines: [
+      { name: 'Chest', items: [it('barbell-bench-press-medium-grip', 'Barbell Bench Press', 4, 6, 8, 120), it('incline-dumbbell-press', 'Incline Dumbbell Press', 3, 8, 12), it('incline-dumbbell-flyes', 'Incline Dumbbell Flyes', 3, 10, 12, 60), it('cable-crossover', 'Cable Crossover', 3, 12, 15, 60)] },
+      { name: 'Back', items: [it('bent-over-barbell-row', 'Bent Over Barbell Row', 4, 6, 8, 120), it('wide-grip-lat-pulldown', 'Wide-Grip Lat Pulldown', 3, 8, 10), it('seated-cable-rows', 'Seated Cable Rows', 3, 8, 12), it('one-arm-dumbbell-row', 'One-Arm Dumbbell Row', 3, 8, 12)] },
+      { name: 'Shoulders', items: [it('barbell-shoulder-press', 'Barbell Shoulder Press', 4, 6, 10, 120), it('side-lateral-raise', 'Side Lateral Raise', 4, 12, 15, 60), it('reverse-flyes', 'Reverse Flyes', 3, 12, 15, 60), it('barbell-shrug', 'Barbell Shrug', 3, 10, 12, 60)] },
+      { name: 'Arms', items: [it('barbell-curl', 'Barbell Curl', 3, 8, 12, 60), it('hammer-curls', 'Hammer Curls', 3, 10, 12, 60), it('triceps-pushdown', 'Triceps Pushdown', 3, 10, 12, 60), it('ez-bar-skullcrusher', 'EZ-Bar Skullcrusher', 3, 8, 12, 60)] },
+      { name: 'Legs', items: [it('barbell-squat', 'Barbell Squat', 4, 5, 8, 150), it('romanian-deadlift', 'Romanian Deadlift', 3, 6, 10, 120), it('leg-press', 'Leg Press', 3, 10, 12), it('lying-leg-curls', 'Lying Leg Curls', 3, 10, 12, 60), it('standing-calf-raises', 'Standing Calf Raises', 4, 10, 15, 60)] },
+    ],
+  },
+)

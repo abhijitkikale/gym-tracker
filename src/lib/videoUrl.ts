@@ -16,3 +16,22 @@ export function parseVideoUrl(input: string): string | null {
 }
 
 export const youtubeSearchUrl = (name: string): string => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} how to`)}`
+
+const MW: Record<string, string> = {
+  abdominals: 'abdominals', abductors: 'glutes', adductors: 'inner-thigh', biceps: 'biceps', calves: 'calves',
+  chest: 'chest', forearms: 'forearms', glutes: 'glutes', hamstrings: 'hamstrings', lats: 'lats',
+  'lower back': 'lower-back', 'middle back': 'traps-mid-back', neck: 'neck', quadriceps: 'quads',
+  shoulders: 'shoulders', traps: 'traps', triceps: 'triceps',
+}
+
+/** Link to MuscleWiki's video list for a muscle (we link out, we do not copy their videos). */
+export function muscleWikiUrl(muscle?: string): string {
+  const slug = muscle ? MW[muscle] : undefined
+  return `https://musclewiki.com/exercises${slug ? `/${slug}` : ''}`
+}
+
+const GROUP_MUSCLE: Record<string, string> = { core: 'abdominals', legs: 'quadriceps', back: 'lats' }
+/** MuscleWiki link for an exercise: its main muscle when known, else its group. */
+export function muscleWikiFor(muscle?: string, group?: string): string {
+  return muscleWikiUrl(muscle ?? (group ? GROUP_MUSCLE[group] ?? group : undefined))
+}

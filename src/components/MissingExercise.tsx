@@ -4,9 +4,10 @@ import type { GymDb } from '../db/db'
 import { addCustomExercise } from '../db/exerciseRepo'
 import { MUSCLE_GROUPS, type Exercise, type MuscleGroup } from '../db/types'
 import { muscleLabel } from '../lib/muscles'
+import SimilarHint from './SimilarHint'
 
 /** Lets the user add an exercise that is missing from the library. */
-export default function MissingExercise({ db, lib, initialName = '', defaultGroup = 'chest', onCreated }: { db: GymDb; lib: LibraryExercise[]; initialName?: string; defaultGroup?: MuscleGroup; onCreated: (e: Exercise) => void }) {
+export default function MissingExercise({ db, lib, initialName = '', defaultGroup = 'chest', onCreated, onUseLibrary }: { db: GymDb; lib: LibraryExercise[]; initialName?: string; defaultGroup?: MuscleGroup; onCreated: (e: Exercise) => void; onUseLibrary?: (e: LibraryExercise) => void }) {
   const [name, setName] = useState(initialName)
   const [group, setGroup] = useState<MuscleGroup>(defaultGroup)
   const [error, setError] = useState('')
@@ -27,6 +28,7 @@ export default function MissingExercise({ db, lib, initialName = '', defaultGrou
         Exercise name
         <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
       </label>
+      <SimilarHint name={name} lib={lib} onUse={onUseLibrary} />
       <label className="wide">
         Muscle group
         <select value={group} onChange={(e) => setGroup(e.target.value as MuscleGroup)}>

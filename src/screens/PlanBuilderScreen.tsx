@@ -8,6 +8,7 @@ import { blankRoutine, saveRoutine } from '../db/routineRepo'
 import type { Profile, RoutineItem } from '../db/types'
 import { DAY_TYPES, dayTypeLabel } from '../lib/dayTypes'
 import { loadLibrary } from '../lib/library'
+import { clearDraft, usePersisted } from '../lib/persist'
 
 interface Props {
   db: GymDb
@@ -26,11 +27,11 @@ const DEFAULT_TYPES = ['push', 'pull', 'legs', 'upper', 'lower', 'cardio', 'full
 
 /** Step by step: plan name, weeks, days per week, the type of each day, then the exercises for each day. */
 export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Props) {
-  const [step, setStep] = useState(0) // 0 basics, 1 day types, 2..n+1 each day's exercises
-  const [name, setName] = useState(profile.planName ?? '')
-  const [weeks, setWeeks] = useState(8)
-  const [perWeek, setPerWeek] = useState(profile.daysPerWeek && profile.daysPerWeek >= 1 && profile.daysPerWeek <= 7 ? profile.daysPerWeek : 3)
-  const [days, setDays] = useState<Day[]>([])
+  const [step, setStep] = usePersisted('plan.step', 0) // 0 basics, 1 day types, 2..n+1 each day's exercises
+  const [name, setName] = usePersisted('plan.name', profile.planName ?? '')
+  const [weeks, setWeeks] = usePersisted('plan.weeks', 8)
+  const [perWeek, setPerWeek] = usePersisted('plan.perWeek', profile.daysPerWeek && profile.daysPerWeek >= 1 && profile.daysPerWeek <= 7 ? profile.daysPerWeek : 3)
+  const [days, setDays] = usePersisted<Day[]>('plan.days', [])
   const [lib, setLib] = useState<LibraryExercise[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -71,6 +72,7 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
         saved.push(await saveRoutine(db, { ...blankRoutine(profile.id, `${planName}: ${dayName}`), dayType: d.dayType, items: d.items }))
       }
       await createProgram(db, profile.id, planName, weeks, saved)
+      for (const k of ['step', 'name', 'weeks', 'perWeek', 'days']) clearDraft(`plan.${k}`)
       onDone(await updateProfile(db, { planName, daysPerWeek: perWeek, weeklyTarget: perWeek }))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the plan.')
@@ -144,7 +146,12 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
         </p>
       )}
       <div>
-        <button type="button" onClick={() => (step === 0 ? onCancel() : setStep(step - 1))}>
+        <button type="button" onClick={() => {
+            if (step === 0) {
+              for (const k of ['step', 'name', 'weeks', 'perWeek', 'days']) clearDraft(`plan.${k}`)
+              onCancel()
+            } else setStep(step - 1)
+          }}>
           {step === 0 ? 'Cancel' : 'Back'}
         </button>{' '}
         <button type="button" className="primary" onClick={next} disabled={busy}>

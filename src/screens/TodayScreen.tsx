@@ -29,6 +29,8 @@ import { parsePositive } from '../lib/validate'
 import VoiceSheet from '../components/VoiceSheet'
 import { createWebSpeechEngine, isInsecureOrigin, voiceBlockedMessage, type SpeechEngine } from '../voice/speech'
 import { useVoiceCapture } from '../voice/useVoiceCapture'
+import { greeting } from '../lib/motivation'
+import { usePersisted } from '../lib/persist'
 
 const MAX_KCAL = 10000
 const MAX_WATER = 30
@@ -67,8 +69,8 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
   /** Latest habit values, so rapid taps build on each other before the write returns. */
   const habitsRef = useRef<HabitDay | null>(null)
 
-  const [name, setName] = useState('')
-  const [kcal, setKcal] = useState('')
+  const [name, setName] = usePersisted('today.foodName', '')
+  const [kcal, setKcal] = usePersisted('today.foodKcal', '')
   const [meal, setMeal] = useState<FoodEntry['meal']>(() => mealForTime(new Date()))
   const [foodError, setFoodError] = useState<string | null>(null)
 
@@ -79,7 +81,7 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
   const [editError, setEditError] = useState<string | null>(null)
 
   const [workedOut, setWorkedOut] = useState(false)
-  const [stepsText, setStepsText] = useState('')
+  const [stepsText, setStepsText] = usePersisted('today.steps', '')
   const [habitError, setHabitError] = useState<string | null>(null)
 
   /** Reads the clock now and, if the day rolled over, switches the screen to the new day. */
@@ -245,14 +247,26 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
   const mood = habits?.mood
   const g = profile.goals
 
+  const greet = greeting(profile)
   return (
     <div className="gym today">
       <div className="page-head">
         <Logo size={34} />
         <h1>Today</h1>
       </div>
-      {profile.name && profile.name !== 'Me' && <p className="muted">Hi, {profile.name}</p>}
+      <p className="greeting">{greet.title}</p>
+      <p className="muted greeting-line">{greet.line}</p>
       <InstallCard />
+
+      <TrainCard
+        db={db}
+        profile={profile}
+        onStart={(routineId) => onOpenGym(toDateKey(new Date()), { routineId })}
+        onOpenRoutines={onOpenRoutines}
+        onFree={() => onOpenGym(toDateKey(new Date()))}
+        onOpenProgress={onOpenProgress}
+        workedOut={workedOut}
+      />
 
       <section className="hero" aria-label="Summary">
         <Ring
@@ -268,11 +282,27 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
           <Ring value={water} goal={g.waterGlasses} label="Water" unit="glasses" tone="blue" size={68} compact icon={<Icon name="drop" size={12} />} />
           <Ring value={sleep} goal={g.sleepHours} label="Sleep" unit="hours" tone="blue" size={68} compact icon={<Icon name="moon" size={12} />} />
           <Ring value={steps} goal={g.steps} label="Steps" unit="steps" tone="red" size={68} compact icon={<Icon name="steps" size={12} />} />
-          <Ring value={mood ?? 0} goal={5} label="Mood" unit="score" tone="red" size={68} compact icon={<Icon name="smile" size={12} />} />
+          <Ring value={mood ?? 0} goal={5} label="Mood" unit="score" tone="red" size={68} compact hideGoal icon={<Icon name="smile" size={12} />} />
         </div>
       </section>
 
-      <PhotoSlice src={photoOfDay(new Date())} className="daily-photo" />
+      {onOpenWalk && (
+        <section className="card" aria-label="Walk tracker">
+          <h2><Icon name="steps" size={18} /> Walk tracker</h2>
+          {loadActive() && (
+            <p>
+              A walk is in progress. Continue or finish it.{' '}
+              <button type="button" className="primary" onClick={onOpenWalk}>
+                Open walk
+              </button>
+            </p>
+          )}
+          <button type="button" onClick={onOpenWalk}>
+            Start a walk
+          </button>
+        </section>
+      )}
+
 
       <WeightCard db={db} profile={profile} dayKey={dayKey} />
 
@@ -466,32 +496,7 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
 
       <ReminderCard db={db} profile={profile} />
 
-      <TrainCard
-        db={db}
-        profile={profile}
-        onStart={(routineId) => onOpenGym(toDateKey(new Date()), { routineId })}
-        onOpenRoutines={onOpenRoutines}
-        onFree={() => onOpenGym(toDateKey(new Date()))}
-        onOpenProgress={onOpenProgress}
-        workedOut={workedOut}
-      />
-
-      {onOpenWalk && (
-        <section className="card" aria-label="Walk tracker">
-          <h2><Icon name="steps" size={18} /> Walk tracker</h2>
-          {loadActive() && (
-            <p>
-              A walk is in progress. Continue or finish it.{' '}
-              <button type="button" className="primary" onClick={onOpenWalk}>
-                Open walk
-              </button>
-            </p>
-          )}
-          <button type="button" onClick={onOpenWalk}>
-            Start a walk
-          </button>
-        </section>
-      )}
+      <PhotoSlice src={photoOfDay(new Date())} className="daily-photo" />
     </div>
   )
 }

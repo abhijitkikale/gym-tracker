@@ -81,3 +81,67 @@ export function addDays(key: string, days: number): string {
 /** The last `n` date keys ending at `end`, oldest first. */
 export const lastDays = (end: string, n: number): string[] =>
   Array.from({ length: n }, (_, i) => addDays(end, i - (n - 1)))
+
+export interface GroupStat {
+  group: string
+  /** Working sets (warm-ups left out) in the period. */
+  sets: number
+  volumeKg: number
+  /** Distinct days trained in the period. */
+  days: number
+  lastDate: string | null
+  /** Volume in the equal-length period before this one. */
+  prevVolumeKg: number
+  /** Percent change against the previous period; null when there was nothing before. */
+  changePct: number | null
+}
+
+/**
+ * Per muscle group totals for the `days` days ending at `end`, compared with the `days` days before.
+ * `groupOf` maps an exercise id to its group; sets of unknown exercises are ignored.
+ */
+export function groupStats(
+  sets: SetEntry[],
+  groupOf: (exerciseId: string) => string | undefined,
+  groups: string[],
+  end: string,
+  days: number,
+): GroupStat[] {
+  const from = addDays(end, -(days - 1))
+  const prevFrom = addDays(from, -days)
+  return groups.map((group) => {
+    let n = 0
+    let vol = 0
+    let prev = 0
+    let last: string | null = null
+    const dates = new Set<string>()
+    for (const s of sets) {
+      if (s.warmup || groupOf(s.exerciseId) !== group || s.date > end) continue
+      const v = s.weightKg * s.reps
+      if (s.date >= from) {
+        n += 1
+        vol += v
+        dates.add(s.date)
+        if (!last || s.date > last) last = s.date
+      } else if (s.date >= prevFrom) prev += v
+    }
+    return { group, sets: n, volumeKg: vol, days: dates.size, lastDate: last, prevVolumeKg: prev, changePct: prev > 0 ? Math.round(((vol - prev) / prev) * 100) : null }
+  })
+}
+
+/** Weekly training volume of one group: `weeks` points, oldest first, each dated by the week's last day. */
+export function weeklyGroupVolume(
+  sets: SetEntry[],
+  groupOf: (exerciseId: string) => string | undefined,
+  group: string,
+  end: string,
+  weeks: number,
+): { date: string; value: number }[] {
+  return Array.from({ length: weeks }, (_, i) => {
+    const to = addDays(end, -7 * (weeks - 1 - i))
+    const from = addDays(to, -6)
+    let value = 0
+    for (const s of sets) if (!s.warmup && s.date >= from && s.date <= to && groupOf(s.exerciseId) === group) value += s.weightKg * s.reps
+    return { date: to, value }
+  })
+}

@@ -1,6 +1,11 @@
-/** Remembers the open screen so the app reopens where the user left it (within 30 minutes). */
+/** Remembers the open screen so the app reopens where the user left it, for the rest of that day. */
 export const NAV_KEY = 'gym.nav'
-export const NAV_MAX_AGE_MS = 30 * 60 * 1000
+const dayOf = (t: number): string => {
+  const d = new Date(t)
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+}
+/** True when both moments fall on the same local calendar day. */
+export const sameDay = (a: number, b: number): boolean => dayOf(a) === dayOf(b)
 
 export interface NavState {
   tab: 'today' | 'calendar' | 'health' | 'more'
@@ -20,14 +25,14 @@ export function saveNav(s: Omit<NavState, 'savedAt'>, now = Date.now()): void {
   }
 }
 
-/** Returns the saved screen, or null when nothing is saved, it is corrupt, or it is older than 30 minutes. */
+/** Returns the saved screen, or null when nothing is saved, it is corrupt, or it was saved on an earlier day. */
 export function loadNav(now = Date.now()): NavState | null {
   try {
     const raw = localStorage.getItem(NAV_KEY)
     if (!raw) return null
     const s = JSON.parse(raw) as NavState
     if (!s || typeof s.savedAt !== 'number' || !TABS.includes(s.tab)) return null
-    if (now - s.savedAt > NAV_MAX_AGE_MS || now < s.savedAt - 60_000) return null
+    if (!sameDay(now, s.savedAt)) return null
     return { ...s, gymDate: typeof s.gymDate === 'string' ? s.gymDate : null, moreView: typeof s.moreView === 'string' ? s.moreView : 'menu' }
   } catch {
     return null
