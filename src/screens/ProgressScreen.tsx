@@ -16,8 +16,9 @@ import { addDays, bestSet, lastDays, prDate, sinceDate, toCardioSessions, toSess
 import { kgToDisplay } from '../lib/units'
 import DayEditor from './DayEditor'
 import MuscleProgress from './MuscleProgress'
+import WalkHistory from './WalkHistory'
 
-type Segment = 'muscles' | 'exercises' | 'daily' | 'body'
+type Segment = 'muscles' | 'exercises' | 'daily' | 'walks' | 'body'
 type RangeKey = '30' | '90' | 'all'
 type Metric = 'top' | 'e1rm' | 'volume'
 type CardioMetric = 'minutes' | 'km'
@@ -36,6 +37,7 @@ const SEGMENTS: { key: Segment; label: string }[] = [
   { key: 'muscles', label: 'Muscles' },
   { key: 'exercises', label: 'Exercises' },
   { key: 'daily', label: 'Daily' },
+  { key: 'walks', label: 'Walks' },
   { key: 'body', label: 'Body' },
 ]
 
@@ -97,6 +99,7 @@ export default function ProgressScreen({ db, profile, onBack, onOpenGym, onOpenB
       {segment === 'muscles' && <MuscleProgress db={db} profile={profile} />}
       {segment === 'exercises' && <ExerciseProgress db={db} profile={profile} onOpenGym={onOpenGym} />}
       {segment === 'daily' && <DailyProgress db={db} profile={profile} onEdit={setEditDate} />}
+      {segment === 'walks' && <WalkHistory db={db} profile={profile} />}
       {segment === 'body' && (
         <div className="progress-body">
           <button type="button" className="card link-card photo-link" style={{ backgroundImage: `url(${photos.abs})` }} onClick={onOpenBody}>
