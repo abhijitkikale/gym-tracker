@@ -40,7 +40,7 @@ describe.skipIf(!runBuildChecks)('PWA build output', () => {
   it('has the Content-Security-Policy meta tag as the first element in head', () => {
     const html = readFileSync(join(dist, 'index.html'), 'utf8')
     expect(html).toMatch(/<head>\s*<meta http-equiv="Content-Security-Policy"/)
-    expect(html).toContain("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:;")
+    expect(html).toContain("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org;")
     expect(html).toContain("object-src 'none'; base-uri 'self'; form-action 'none'")
   })
 
