@@ -786,7 +786,7 @@ body:has(.body-screen) .app-bg { --bg-img: url('./assets/photos/bg-plates.webp')
 
 /* ---------- walk tracker (pure black for OLED) ---------- */
 .walk-black {
-  position: fixed; inset: 0; z-index: 60; background: #000; color: #555;
+  position: fixed; inset: 0; z-index: 60; background: #000; color: #555; overflow-y: auto;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
 }
 .walk-timer { font-size: 4rem; font-weight: 300; font-variant-numeric: tabular-nums; color: #4a4a4a; }
@@ -962,3 +962,13 @@ html[data-theme='light'] .empty-ok { color: #15803d; }
 .figure-back { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 24%; }
 .figure-back svg { transform: scaleY(1.4); }
 .figure-card > .seg { margin: 8px; }
+.walk-map { position: relative; overflow: hidden; border-radius: 14px; background: #1b1d26; margin: 8px auto; max-width: 100%; }
+.walk-map img { position: absolute; max-width: none; user-select: none; }
+.walk-map svg { position: absolute; inset: 0; }
+.walk-map-wait { display: flex; align-items: center; justify-content: center; color: #9a9aa8; font-size: 0.9rem; }
+.walk-map-credit { position: absolute; right: 4px; bottom: 2px; font-size: 0.625rem; color: #222; background: rgba(255,255,255,0.7); padding: 0 4px; border-radius: 4px; }
+.raw-used { fill: rgba(40,40,60,0.55); }
+.raw-skipped { fill: #ff9d00; }
+.here-ring { fill: rgba(47,107,255,0.18); stroke: rgba(47,107,255,0.6); stroke-width: 1; }
+.here-dot { fill: #2f6bff; stroke: #fff; stroke-width: 2; }
+.walk-opt { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; }

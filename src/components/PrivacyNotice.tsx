@@ -39,6 +39,10 @@ export default function PrivacyNotice() {
         The route is kept only on this phone.
       </li>
       <li>
+        <strong>Map:</strong> the walk tracker can show a map. The map pictures come from OpenStreetMap, which can tell
+        roughly where you are while you walk. Untick the map option before you start to avoid this.
+      </li>
+      <li>
         <strong>Photos:</strong> the app never stores your photos. It only keeps the file name and date you note; the
         photo stays in your phone's gallery.
       </li>

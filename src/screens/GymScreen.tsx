@@ -11,6 +11,7 @@ import { blankRoutine, listRoutines, saveRoutine } from '../db/routineRepo'
 import { DAY_TYPES, dayTypeLabel } from '../lib/dayTypes'
 import ExerciseDetail from '../components/ExerciseDetail'
 import { routineItemsFromSets } from '../lib/summary'
+import WalkMap from '../components/WalkMap'
 import type { CardioEntry, Exercise, Profile, Routine, SetEntry } from '../db/types'
 import {
   addCardio,
@@ -156,6 +157,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const [cardioId, setCardioId] = useState('')
   const [cardioVals, setCardioVals] = useState<Record<string, string>>({})
   const [cardioError, setCardioError] = useState('')
+  const [routeOpen, setRouteOpen] = useState<string | null>(null)
 
   const strength = useMemo(() => exercises.filter((e) => e.group !== 'cardio'), [exercises])
   /** Picker list only: voice matching always searches all of `strength`. */
@@ -752,9 +754,15 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
             {`${nameOf(c.exerciseId)}: ${CARDIO_FIELDS.filter((f) => c[f.key] !== undefined)
               .map((f) => `${f.label.toLowerCase()} ${c[f.key]}`)
               .join(', ')}`}{' '}
+            {(c.routeSegments?.length || c.route?.length) && (
+              <button type="button" aria-label={`${routeOpen === c.id ? 'Hide' : 'View'} route for ${nameOf(c.exerciseId)}`} onClick={() => setRouteOpen(routeOpen === c.id ? null : c.id)}>
+                {routeOpen === c.id ? 'Hide route' : 'View route'}
+              </button>
+            )}{' '}
             <button type="button" aria-label={`Delete cardio ${nameOf(c.exerciseId)}`} onClick={() => removeCardio(c.id)}>
               Delete
             </button>
+            {routeOpen === c.id && <WalkMap segments={c.routeSegments ?? [c.route ?? []]} fit />}
           </div>
         ))}
       </div>

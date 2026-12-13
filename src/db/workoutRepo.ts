@@ -1,5 +1,6 @@
 import { newId, type GymDb } from './db'
 import type { CardioEntry, SetEntry } from './types'
+import { capRoute, sampleRoute } from '../lib/walkTracker'
 
 export type CardioFields = Pick<CardioEntry, 'minutes' | 'km' | 'kcal' | 'speed' | 'incline' | 'bpm'>
 
@@ -133,18 +134,26 @@ function cleanCardio(fields: Partial<CardioFields>): Partial<CardioFields> {
   return out
 }
 
+export const MAX_SAVED_POINTS = 2000
+const roundSegments = (segs: [number, number][][]): [number, number][][] =>
+  segs.map((s) => s.map(([a, b]) => [Math.round(a * 1e5) / 1e5, Math.round(b * 1e5) / 1e5] as [number, number]))
+
 export async function addCardio(
   db: GymDb,
   profileId: string,
   date: string,
   exerciseId: string,
   fields: Partial<CardioFields>,
-  route?: [number, number][],
+  segments?: [number, number][][],
 ): Promise<CardioEntry> {
   const clean = cleanCardio(fields)
   if (!Object.keys(clean).length) throw new Error('Enter at least one cardio value')
   const entry: CardioEntry = { id: newId(), profileId, date, exerciseId, ...clean }
-  if (route && route.length >= 2) entry.route = route
+  const stored = segments ? roundSegments(capRoute(segments, MAX_SAVED_POINTS)).filter((s) => s.length > 0) : []
+  if (stored.flat().length >= 2) {
+    entry.routeSegments = stored
+    entry.route = sampleRoute(stored)
+  }
   await db.cardio.add(entry)
   return entry
 }

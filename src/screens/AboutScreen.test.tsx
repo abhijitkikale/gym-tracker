@@ -8,5 +8,5 @@ test('shows the version and the privacy text', () => {
   expect(__APP_VERSION__).toBe('1.0.0')
   expect(screen.getByRole('heading', { name: 'Your data stays on your phone' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Good to know' })).toBeInTheDocument()
-  expect(screen.getAllByRole('listitem')).toHaveLength(6)
+  expect(screen.getAllByRole('listitem')).toHaveLength(7)
 })

@@ -144,3 +144,19 @@ describe('set extras', () => {
     expect('sessionId' in b).toBe(false)
   })
 })
+
+it('a saved walk keeps every stretch separate and up to 2000 points', async () => {
+  const db = new GymDb(`t-route-${Date.now()}`)
+  const a = Array.from({ length: 1500 }, (_, i) => [19 + i * 1e-5, 72] as [number, number])
+  const b = Array.from({ length: 1500 }, (_, i) => [19.1 + i * 1e-5, 72.1] as [number, number])
+  const e = await addCardio(db, 'p', '2026-12-14', 'cardio-walking', { km: 3 }, [a, b])
+  expect(e.routeSegments).toHaveLength(2)
+  const n = e.routeSegments!.flat().length
+  expect(n).toBeLessThanOrEqual(2000)
+  expect(n).toBeGreaterThan(1000)
+  expect(e.routeSegments![0][0]).toEqual([19, 72])
+  expect(e.route!.length).toBeLessThanOrEqual(200)
+  expect((await db.cardio.get(e.id))!.routeSegments).toHaveLength(2)
+  const none = await addCardio(db, 'p', '2026-12-14', 'cardio-walking', { km: 1 }, [[[1, 1]]])
+  expect(none.routeSegments).toBeUndefined()
+})

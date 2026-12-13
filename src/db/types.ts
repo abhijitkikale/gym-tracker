@@ -195,6 +195,8 @@ export interface CardioEntry {
   bpm?: number
   /** Walk tracker route: at most 200 [lat, lon] points, 5 decimals. Stays on this phone. */
   route?: [number, number][]
+  /** Whole walk, one list per stretch (a locked screen starts a new one): at most 2000 points, 5 decimals. Older entries only have `route`. */
+  routeSegments?: [number, number][][]
 }
 
 export interface FoodEntry {

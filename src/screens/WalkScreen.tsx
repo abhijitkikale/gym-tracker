@@ -4,6 +4,7 @@ import type { GymDb } from '../db/db'
 import { SHARED_PROFILE_ID, type Profile } from '../db/types'
 import { addCardio } from '../db/workoutRepo'
 import { toDateKey } from '../lib/dateKey'
+import WalkMap, { type RawFix } from '../components/WalkMap'
 import { alertPaused, alertResumed, startSilentLoop } from '../lib/walkAlerts'
 import { keepAwake } from '../lib/wakeLock'
 import {
@@ -17,9 +18,9 @@ import {
   newWalk,
   resumeWalk,
   routeToPolylines,
-  sampleRoute,
   saveActive,
   walkAddFix,
+  MAX_ACCURACY_M,
   type ActiveWalk,
   type Gap,
 } from '../lib/walkTracker'
@@ -52,6 +53,9 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
   const [addText, setAddText] = useState('')
   const [hint, setHint] = useState(true)
   const [summary, setSummary] = useState<Summary | null>(null)
+  const [showMap, setShowMap] = useState(true)
+  const [here, setHere] = useState<{ p: [number, number]; accuracy: number } | null>(null)
+  const raw = useRef<RawFix[]>([])
   const walk = useRef<ActiveWalk>(recovered ?? newWalk('Walking', 0))
   const watchId = useRef<number | null>(null)
   const release = useRef<(() => void) | null>(null)
@@ -81,8 +85,11 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
         if (hidden.current) return
-        update(walkAddFix(walk.current, { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy: pos.coords.accuracy }, Date.now()))
+        const { latitude: lat, longitude: lon, accuracy } = pos.coords
+        update(walkAddFix(walk.current, { lat, lon, accuracy }, Date.now()))
         setKm(walk.current.distanceM / 1000)
+        raw.current = [...raw.current.slice(-399), { p: [lat, lon], accuracy, used: accuracy <= MAX_ACCURACY_M }]
+        setHere({ p: [lat, lon], accuracy })
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
@@ -156,6 +163,8 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
     setKm(w.distanceM / 1000)
     setManual(w.manualKm)
     setMode(w.mode)
+    raw.current = []
+    setHere(null)
     setPhase('tracking')
     // Ask for location first, inside the tap: iPhone only shows its permission prompt then, and a slow
     // wake-lock request must never hold the tracking back.
@@ -220,7 +229,7 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
         toDateKey(new Date()),
         id,
         { minutes: Math.max(0.1, Math.round(summary.ms / 6000) / 10), ...(km2 > 0 ? { km: km2 } : {}) },
-        sampleRoute(summary.segments),
+        summary.segments,
       )
       clearActive()
       setSummary(null)
@@ -269,6 +278,12 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
         <div className="walk-dist" aria-label="Distance">
           {km.toFixed(2)} km
         </div>
+        {showMap && (
+          <>
+            <WalkMap segments={walk.current.segments} raw={raw.current} here={here} />
+            <p className="walk-note">{here ? `GPS accuracy ±${Math.round(here.accuracy)} m${here.accuracy > MAX_ACCURACY_M ? ' (too weak, ignored)' : ''}. Orange dots were ignored.` : 'Waiting for GPS…'}</p>
+          </>
+        )}
         {manual > 0 && <p className="walk-note">+ {manual.toFixed(2)} km added by you</p>}
         {gap && (
           <div className="walk-note" role="status">
@@ -341,7 +356,8 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
           <p>
             <strong>Average pace</strong> {formatPace(summary.ms, summary.km)}
           </p>
-          {lines.length > 0 && (
+          {showMap && summary.segments.flat().length > 0 && <WalkMap segments={summary.segments} raw={raw.current} fit />}
+          {!showMap && lines.length > 0 && (
             <svg viewBox="0 0 280 160" role="img" aria-label="Route" className="walk-route">
               {lines.map((p, i) => (
                 <polyline key={i} points={p} fill="none" stroke="var(--red-hi)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
@@ -373,7 +389,7 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
         Back
       </button>
       <h1>Walk tracker</h1>
-      <p className="muted">Keep this screen on while you walk or run. The screen stays black to save battery.</p>
+      <p className="muted">Keep this screen on while you walk or run. With the map off the screen stays black to save battery.</p>
       <div role="radiogroup" aria-label="Activity" className="walk-modes">
         {(['Walking', 'Running'] as Mode[]).map((m) => (
           <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'primary' : ''} onClick={() => setMode(m)}>
@@ -387,6 +403,13 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
+      <label className="walk-opt">
+        <input type="checkbox" checked={showMap} onChange={(e) => setShowMap(e.target.checked)} />
+        <span>
+          Show a map while I walk
+          <span className="muted hint"> Map pictures come from OpenStreetMap, which can tell roughly where you are. Untick to keep everything on the phone and use the black screen.</span>
+        </span>
+      </label>
       <p>
         <button type="button" className="primary" onClick={() => void start()}>
           Start
