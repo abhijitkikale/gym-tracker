@@ -25,15 +25,30 @@ test('search finds library exercises by name', async () => {
   expect(await screen.findByRole('button', { name: /^Barbell Deadlift/i })).toBeInTheDocument()
 })
 
-test('filter by muscle group narrows the list and lists the new groups', async () => {
+test('body part dropdown has the same list as the body map and narrows the list', async () => {
   await setup()
-  const select = screen.getByLabelText('Muscle group')
-  expect(within(select).getByRole('option', { name: 'Glutes' })).toBeInTheDocument()
-  const before = Number(screen.getByText(/^\d+ exercises$/).textContent!.split(' ')[0])
+  const select = screen.getByLabelText('Body part')
+  const chips = within(screen.getByRole('group', { name: 'Muscles' })).getAllByRole('button').map((b) => b.textContent)
+  const options = within(select).getAllByRole('option').map((o) => o.textContent)
+  for (const c of chips) expect(options).toContain(c)
+  const count = () => Number(screen.getByText(/^\d+ exercises$/).textContent!.split(' ')[0])
+  const before = count()
   await userEvent.selectOptions(select, 'calves')
-  const after = Number(screen.getByText(/^\d+ exercises$/).textContent!.split(' ')[0])
-  expect(after).toBeLessThan(before)
-  expect(after).toBeGreaterThan(0)
+  expect(count()).toBeLessThan(before)
+  expect(count()).toBeGreaterThan(0)
+})
+
+test('switching between body map and dropdown keeps showing exercises', async () => {
+  await setup()
+  const count = () => Number(screen.getByText(/^\d+ exercises$/).textContent!.split(' ')[0])
+  await userEvent.selectOptions(screen.getByLabelText('Body part'), 'chest')
+  expect(count()).toBeGreaterThan(0)
+  await userEvent.click(within(screen.getByRole('group', { name: 'Muscles' })).getByRole('button', { name: 'Biceps' }))
+  expect(count()).toBeGreaterThan(0)
+  expect((screen.getByLabelText('Body part') as HTMLSelectElement).value).toBe('biceps')
+  await userEvent.selectOptions(screen.getByLabelText('Body part'), 'lats')
+  expect(count()).toBeGreaterThan(0)
+  expect(screen.getByRole('button', { name: /Show biceps/ })).toBeInTheDocument()
 })
 
 test('detail shows steps, muscles and the disclaimer, and Use in workout creates the row', async () => {

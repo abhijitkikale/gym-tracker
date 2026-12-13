@@ -8,6 +8,7 @@ import { blankRoutine, saveRoutine } from '../db/routineRepo'
 import type { Profile, RoutineItem } from '../db/types'
 import { DAY_TYPES, dayTypeLabel } from '../lib/dayTypes'
 import { loadLibrary } from '../lib/library'
+import { toDateKey } from '../lib/dateKey'
 import { clearDraft, usePersisted } from '../lib/persist'
 
 interface Props {
@@ -31,6 +32,8 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
   const [name, setName] = usePersisted('plan.name', profile.planName ?? '')
   const [weeks, setWeeks] = usePersisted('plan.weeks', 8)
   const [perWeek, setPerWeek] = usePersisted('plan.perWeek', profile.daysPerWeek && profile.daysPerWeek >= 1 && profile.daysPerWeek <= 7 ? profile.daysPerWeek : 3)
+  const [startDate, setStartDate] = usePersisted('plan.startDate', toDateKey(new Date()))
+  const [trainer, setTrainer] = usePersisted('plan.trainer', '')
   const [days, setDays] = usePersisted<Day[]>('plan.days', [])
   const [lib, setLib] = useState<LibraryExercise[]>([])
   const [error, setError] = useState('')
@@ -71,8 +74,8 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
         const dayName = days.filter((x, k) => label(x, k) === base).length > 1 ? `${base} ${used[base]}` : base
         saved.push(await saveRoutine(db, { ...blankRoutine(profile.id, `${planName}: ${dayName}`), dayType: d.dayType, items: d.items }))
       }
-      await createProgram(db, profile.id, planName, weeks, saved)
-      for (const k of ['step', 'name', 'weeks', 'perWeek', 'days']) clearDraft(`plan.${k}`)
+      await createProgram(db, profile.id, planName, weeks, saved, { startDate: startDate || undefined, trainer })
+      for (const k of ['step', 'name', 'weeks', 'perWeek', 'days', 'startDate', 'trainer']) clearDraft(`plan.${k}`)
       onDone(await updateProfile(db, { planName, daysPerWeek: perWeek, weeklyTarget: perWeek }))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the plan.')
@@ -113,6 +116,14 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
               ))}
             </select>
           </label>
+          <label className="wide">
+            Start date
+            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </label>
+          <label className="wide">
+            Trainer name (optional)
+            <input value={trainer} maxLength={60} placeholder="For example: Rahul" onChange={(e) => setTrainer(e.target.value)} />
+          </label>
         </>
       )}
       {step === 1 && (
@@ -148,7 +159,7 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
       <div>
         <button type="button" onClick={() => {
             if (step === 0) {
-              for (const k of ['step', 'name', 'weeks', 'perWeek', 'days']) clearDraft(`plan.${k}`)
+              for (const k of ['step', 'name', 'weeks', 'perWeek', 'days', 'startDate', 'trainer']) clearDraft(`plan.${k}`)
               onCancel()
             } else setStep(step - 1)
           }}>

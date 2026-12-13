@@ -1,5 +1,6 @@
 import { ROUTINE_TEMPLATES } from '../data/routineTemplates'
 import { toDateKey } from '../lib/dateKey'
+import { addDays, daysBetween, plannedDate } from '../lib/schedule'
 import { newId, type GymDb } from './db'
 import { copyTemplate } from './routineRepo'
 import type { Program, ProgramDay, Routine } from './types'
@@ -15,10 +16,20 @@ export async function activeProgram(db: GymDb, profileId: string): Promise<Progr
 }
 
 /** Lays already-saved routines (one per training day) over the weeks and makes the program active. */
-export async function createProgram(db: GymDb, profileId: string, name: string, weeks: number, routines: Routine[], templateId?: string): Promise<Program> {
+export interface ProgramOptions {
+  templateId?: string
+  /** First training day (YYYY-MM-DD). Today when not given. */
+  startDate?: string
+  trainer?: string
+}
+
+export async function createProgram(db: GymDb, profileId: string, name: string, weeks: number, routines: Routine[], opts: ProgramOptions | string = {}): Promise<Program> {
+  const { templateId, startDate, trainer } = typeof opts === 'string' ? ({ templateId: opts } as ProgramOptions) : opts
+  const start = startDate ?? toDateKey(new Date())
   const days: ProgramDay[] = []
-  for (let w = 1; w <= weeks; w++) routines.forEach((r, i) => days.push({ week: w, dayNo: i + 1, routineId: r.id }))
-  const program: Program = { id: newId(), profileId, name, ...(templateId ? { templateId } : {}), weeks, days, startedOn: toDateKey(new Date()), currentPos: { week: 1, dayNo: 1 }, active: true }
+  for (let w = 1; w <= weeks; w++) routines.forEach((r, i) => days.push({ week: w, dayNo: i + 1, routineId: r.id, date: plannedDate(start, w, i + 1, routines.length) }))
+  const tr = trainer?.trim()
+  const program: Program = { id: newId(), profileId, name, ...(templateId ? { templateId } : {}), ...(tr ? { trainer: tr } : {}), weeks, days, startedOn: start, currentPos: { week: 1, dayNo: 1 }, active: true }
   await db.transaction('rw', db.programs, async () => {
     for (const p of await listPrograms(db, profileId)) if (p.active) await db.programs.update(p.id, { active: false })
     await db.programs.add(program)
@@ -27,11 +38,11 @@ export async function createProgram(db: GymDb, profileId: string, name: string, 
 }
 
 /** Copies the template's routines and lays them over the weeks. One program is active at a time. */
-export async function startProgram(db: GymDb, profileId: string, templateId: string, weeks = 8): Promise<Program> {
+export async function startProgram(db: GymDb, profileId: string, templateId: string, weeks = 8, opts: Omit<ProgramOptions, 'templateId'> = {}): Promise<Program> {
   const t = ROUTINE_TEMPLATES.find((x) => x.id === templateId)
   if (!t) throw new Error('Unknown template')
   const routines = await copyTemplate(db, profileId, templateId)
-  return createProgram(db, profileId, t.name, weeks, routines, templateId)
+  return createProgram(db, profileId, t.name, weeks, routines, { ...opts, templateId })
 }
 
 export function currentDay(p: Program): ProgramDay | undefined {
@@ -52,4 +63,69 @@ export async function advanceProgram(db: GymDb, profileId: string, routineId: st
 
 export async function stopProgram(db: GymDb, id: string): Promise<void> {
   await db.programs.update(id, { active: false })
+}
+
+const perWeekOf = (p: Program): number => p.days.filter((d) => d.week === 1).length || 1
+
+/** Planned date of a day. Older programs have no stored dates, so they are worked out from the start date. */
+export function dayDate(p: Program, d: ProgramDay): string {
+  return d.date ?? plannedDate(p.startedOn ?? toDateKey(new Date()), d.week, d.dayNo, perWeekOf(p))
+}
+
+/** The planned day on a calendar date, if there is one. */
+export function dayOn(p: Program | undefined, date: string): ProgramDay | undefined {
+  return p?.days.find((d) => dayDate(p, d) === date)
+}
+
+/** True when this day was already done or passed (before the current position). */
+export function isBeforeCurrent(p: Program, d: ProgramDay): boolean {
+  return d.week < p.currentPos.week || (d.week === p.currentPos.week && d.dayNo < p.currentPos.dayNo)
+}
+
+/** The current day when its planned date is before today (a missed workout), otherwise undefined. */
+export function missedDay(p: Program | undefined, today: string): ProgramDay | undefined {
+  if (!p || !p.active) return undefined
+  const d = currentDay(p)
+  return d && dayDate(p, d) < today ? d : undefined
+}
+
+const save = async (db: GymDb, p: Program, days: ProgramDay[]) => db.programs.update(p.id, { days })
+
+/** Moves every day that is not done yet (the current one and later) by `n` days. */
+export async function shiftProgram(db: GymDb, id: string, n: number): Promise<void> {
+  const p = await db.programs.get(id)
+  if (!p || !Number.isInteger(n) || n === 0) return
+  await save(db, p, p.days.map((d) => (isBeforeCurrent(p, d) ? { ...d, date: dayDate(p, d) } : { ...d, date: addDays(dayDate(p, d), n) })))
+}
+
+/** Restarts the plan on a chosen date: the current day lands on `date`, later days keep their spacing. */
+export async function restartProgramOn(db: GymDb, id: string, date: string): Promise<void> {
+  const p = await db.programs.get(id)
+  const cur = p && currentDay(p)
+  if (!p || !cur) return
+  await shiftProgram(db, id, daysBetween(dayDate(p, cur), date))
+}
+
+/** Missed day: trains another day of the plan on `today`; the missed routine takes that day's place and date. */
+export async function swapWithDay(db: GymDb, id: string, other: { week: number; dayNo: number }, today: string): Promise<void> {
+  const p = await db.programs.get(id)
+  const cur = p && currentDay(p)
+  if (!p || !cur) return
+  const o = p.days.find((d) => d.week === other.week && d.dayNo === other.dayNo)
+  if (!o || o === cur) return
+  await save(db, p, p.days.map((d) => (d === cur ? { ...d, routineId: o.routineId, date: today } : d === o ? { ...d, routineId: cur.routineId } : d)))
+}
+
+/** Missed day: leaves it undone and moves on to the next day of the plan. */
+export async function skipCurrentDay(db: GymDb, id: string): Promise<void> {
+  const p = await db.programs.get(id)
+  if (!p) return
+  const sorted = [...p.days].sort(byPos)
+  const idx = sorted.findIndex((d) => d.week === p.currentPos.week && d.dayNo === p.currentPos.dayNo)
+  const next = sorted[idx + 1]
+  await db.programs.update(id, next ? { currentPos: { week: next.week, dayNo: next.dayNo } } : { active: false })
+}
+
+export async function setTrainer(db: GymDb, id: string, trainer: string): Promise<void> {
+  await db.programs.update(id, { trainer: trainer.trim() || undefined })
 }

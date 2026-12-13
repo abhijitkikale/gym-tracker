@@ -54,3 +54,17 @@ export function bestView(muscles: string[]): FigureView {
   }
   return back > front ? 'back' : 'front'
 }
+
+/** The muscle people usually train on the same day: chest with triceps on push day, back with biceps on pull day. */
+export const PAIRED_MUSCLE: Record<string, string> = {
+  chest: 'triceps',
+  triceps: 'chest',
+  shoulders: 'triceps',
+  lats: 'biceps',
+  'middle back': 'biceps',
+  traps: 'biceps',
+  'lower back': 'biceps',
+  biceps: 'lats',
+  quadriceps: 'hamstrings',
+  hamstrings: 'quadriceps',
+}

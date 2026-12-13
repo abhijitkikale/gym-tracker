@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import type { GymDb } from '../db/db'
 import { listRoutines } from '../db/routineRepo'
 import { listSessions } from '../db/sessionRepo'
-import type { Profile, Routine } from '../db/types'
+import type { Profile, Program, Routine } from '../db/types'
 import { toDateKey } from '../lib/dateKey'
 import { activeProgram, currentRoutineId } from '../db/programRepo'
+import ProgramSchedule from './ProgramSchedule'
 import { dayTypeLabel } from '../lib/dayTypes'
 import { nextRoutine, trainedDates, weekRow, weeksInARow, type WeekDay } from '../lib/weekStats'
 
@@ -27,6 +28,9 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
   const [streak, setStreak] = useState(0)
   const [next, setNext] = useState<Routine | undefined>()
   const [all, setAll] = useState(false)
+  const [program, setProgram] = useState<Program | undefined>()
+  const [allRoutines, setAllRoutines] = useState<Routine[]>([])
+  const [tick, setTick] = useState(0)
   const target = profile.weeklyTarget && profile.weeklyTarget > 0 ? profile.weeklyTarget : 1
 
   useEffect(() => {
@@ -37,13 +41,15 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
         if (cancelled) return
         setWeek(weekRow(dates, today))
         setStreak(weeksInARow(dates, today, target))
+        setProgram(program)
+        setAllRoutines(routines)
         setNext(routines.find((r) => r.id === currentRoutineId(program)) ?? nextRoutine(routines, sessions))
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [db, profile.id, target])
+  }, [db, profile.id, target, tick])
 
   const items = next ? (all ? next.items : next.items.slice(0, 3)) : []
   return (
@@ -98,6 +104,7 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
             )}
           </>
         )}
+        {program && <ProgramSchedule db={db} program={program} routines={allRoutines} onChanged={() => setTick((t) => t + 1)} />}
         {workedOut !== undefined && (
           <p className={workedOut ? 'empty empty-ok' : 'empty'}>{workedOut ? 'Workout logged today.' : 'No workout logged today.'}</p>
         )}

@@ -1,6 +1,8 @@
+import { useState } from 'react'
+import Model from 'react-body-highlighter'
 import { BODY_PARTS, goalStatus, type BodyPart, type GoalStatus } from '../lib/bodyParts'
 import { photos } from '../assets/photos'
-import { FIGURE_H, FIGURE_LABELS, FIGURE_MARKERS, FIGURE_W } from '../lib/figureMarkers'
+import { BACK_LABELS, BACK_MARKERS, BACK_PARTS, FIGURE_H, FIGURE_LABELS, FIGURE_MARKERS, FIGURE_W } from '../lib/figureMarkers'
 import { cmToDisplay, type LengthUnit } from '../lib/units'
 
 export interface FigureItem {
@@ -33,10 +35,12 @@ const CHIP_W = 170
 const CHIP_PAD = 6
 
 export default function BodyFigure({ sex, unit, toleranceCm, items, onSelect }: Props) {
+  const [view, setView] = useState<'front' | 'back'>('front')
   const byKey = new Map(items.map((i) => [i.key, i]))
-  const markers = FIGURE_MARKERS[sex]
+  const markers = view === 'front' ? FIGURE_MARKERS[sex] : (BACK_MARKERS as typeof FIGURE_MARKERS.male)
+  const labels = view === 'front' ? FIGURE_LABELS : (BACK_LABELS as typeof FIGURE_LABELS)
 
-  const parts = BODY_PARTS.map(({ key }) => {
+  const parts = BODY_PARTS.filter(({ key }) => view === 'front' || BACK_PARTS.includes(key)).map(({ key }) => {
     const it = byKey.get(key)
     const latest = it?.latestCm ?? null
     const goal = it?.goalCm ?? null
@@ -45,7 +49,7 @@ export default function BodyFigure({ sex, unit, toleranceCm, items, onSelect }: 
     const name = latest === null ? `${label(key)} --` : `${label(key)} ${size} ${unit}`
     const diff =
       latest !== null && goal !== null ? formatDiff(cmToDisplay(latest, unit) - cmToDisplay(goal, unit)) : null
-    const slot = FIGURE_LABELS[key]
+    const slot = labels[key]
     const m = markers[key]
     const edgeX = slot.side === 'left' ? CHIP_PAD + CHIP_W : FIGURE_W - CHIP_PAD - CHIP_W
     return { key, latest, status, size, name, diff, slot, m, edgeX }
@@ -53,15 +57,28 @@ export default function BodyFigure({ sex, unit, toleranceCm, items, onSelect }: 
 
   return (
     <div className="figure-card">
+      <div className="seg" role="group" aria-label="Body view">
+        {(['front', 'back'] as const).map((v) => (
+          <button key={v} type="button" aria-pressed={view === v} aria-label={`Show ${v} view`} onClick={() => setView(v)}>
+            {v === 'front' ? 'Front' : 'Back'}
+          </button>
+        ))}
+      </div>
       <div className="figure-stage">
-        <img
-          className="figure-photo"
-          src={figureImage(sex)}
-          alt={sex === 'female' ? 'Female body figure' : 'Male body figure'}
-          width={FIGURE_W}
-          height={FIGURE_H}
-          decoding="async"
-        />
+        {view === 'front' ? (
+          <img
+            className="figure-photo"
+            src={figureImage(sex)}
+            alt={sex === 'female' ? 'Female body figure' : 'Male body figure'}
+            width={FIGURE_W}
+            height={FIGURE_H}
+            decoding="async"
+          />
+        ) : (
+          <div className="figure-back" role="img" aria-label="Body figure, back">
+            <Model type="posterior" data={[]} bodyColor="#c9ccd8" style={{ width: '100%', height: '100%', padding: 0 }} />
+          </div>
+        )}
         <svg className="figure-overlay" viewBox={`0 0 ${FIGURE_W} ${FIGURE_H}`} aria-hidden="true" focusable="false">
           {parts.map((p) => (
             <g key={p.key} className="figure-mark" data-status={p.status} data-part={p.key}>

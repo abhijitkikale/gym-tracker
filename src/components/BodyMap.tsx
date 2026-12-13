@@ -22,6 +22,16 @@ const PARTS: Record<string, Muscle[]> = {
   neck: ['neck'],
 }
 
+/** Our muscles in the order the body map lists them. The library dropdown uses the same list. */
+export const MUSCLE_KEYS = Object.keys(PARTS)
+
+/** Which exercise group (as stored on custom exercises) each muscle belongs to. */
+export const MUSCLE_GROUP: Record<string, string> = {
+  chest: 'chest', shoulders: 'shoulders', biceps: 'biceps', triceps: 'triceps', forearms: 'forearms',
+  abdominals: 'core', traps: 'back', lats: 'back', 'middle back': 'back', 'lower back': 'back',
+  glutes: 'glutes', quadriceps: 'legs', hamstrings: 'legs', adductors: 'legs', abductors: 'legs', calves: 'calves',
+}
+
 const OWNER = new Map<string, string>()
 for (const [ours, parts] of Object.entries(PARTS)) for (const p of parts) OWNER.set(p, ours)
 

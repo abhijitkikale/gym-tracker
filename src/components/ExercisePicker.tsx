@@ -7,7 +7,7 @@ import type { Exercise } from '../db/types'
 import { suggestByPart } from '../lib/dayParts'
 import { libImageUrls } from '../lib/libImages'
 import { searchLibrary } from '../lib/library'
-import { muscleLabel } from '../lib/muscles'
+import { muscleLabel, PAIRED_MUSCLE } from '../lib/muscles'
 import BodyMap from './BodyMap'
 import MissingExercise from './MissingExercise'
 
@@ -42,6 +42,8 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
   const sections = useMemo(() => suggestByPart(dayType, pool, common), [dayType, pool, common])
   const byMuscle = muscle ? searchLibrary(lib, q, { muscle }) : []
   const results = muscle ? byMuscle.slice(0, more) : q.trim() ? searchLibrary(lib, q).slice(0, 8) : []
+  const partner = muscle ? PAIRED_MUSCLE[muscle] : undefined
+  const byPartner = partner ? searchLibrary(lib, q, { muscle: partner }).filter((e) => e.level !== 'expert').slice(0, 6) : []
   const verb = mode === 'many' ? 'Add' : 'Choose'
 
   const row = (e: LibraryExercise) => (
@@ -115,6 +117,21 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
           </li>
         ))}
       </ul>
+      {byPartner.length > 0 && partner && (
+        <>
+          <h4 className="part-head">Usually done with {muscleLabel(muscle).toLowerCase()}: {muscleLabel(partner).toLowerCase()}</h4>
+          <ul className="sheet-list">
+            {byPartner.map((e) => (
+              <li key={e.libId}>
+                <button type="button" className="lib-row" aria-label={`${verb} ${e.name}`} onClick={() => onPick(e)}>
+                  {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(ev) => { ev.currentTarget.style.display = 'none' }} />}
+                  <span>{verb} {e.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {muscle && byMuscle.length > more && (
         <button type="button" onClick={() => setMore((n) => n + 12)}>Show more {muscleLabel(muscle).toLowerCase()} exercises</button>
       )}

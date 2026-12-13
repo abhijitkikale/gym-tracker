@@ -12,6 +12,8 @@ import { DAY_TYPES, dayTypeGroups, dayTypeLabel } from '../lib/dayTypes'
 import { updateProfile } from '../db/profileRepo'
 import { loadLibrary, searchLibrary } from '../lib/library'
 import { activeProgram, currentDay, startProgram, stopProgram } from '../db/programRepo'
+import ProgramSchedule from '../components/ProgramSchedule'
+import { toDateKey } from '../lib/dateKey'
 
 const clampInt = (v: string, min: number, max: number, fallback: number): number => {
   const n = Math.round(Number(v))
@@ -39,6 +41,8 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
   const [showHelp, setShowHelp] = useState(false)
   const [building, setBuilding] = useState(false)
   const [program, setProgram] = useState<Program | undefined>()
+  const [startDate, setStartDate] = useState(() => toDateKey(new Date()))
+  const [trainer, setTrainer] = useState('')
 
   const reload = useCallback(async () => {
     setRoutines(await listRoutines(db, profile.id))
@@ -176,7 +180,7 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
             <p className="muted">
               Week {program.currentPos.week} of {program.weeks}, day {program.currentPos.dayNo}
             </p>
-            {routine && <p>Next: {routine.name}</p>}
+            <ProgramSchedule db={db} program={program} routines={routines} onChanged={() => void reload()} />
             {routine && onStart && (
               <button type="button" className="primary" onClick={() => onStart(routine.id)}>
                 Start today&apos;s workout
@@ -248,6 +252,17 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
         Add a single day
       </button>
       <h2>Templates</h2>
+      <section className="card" aria-label="Program details">
+        <label className="wide">
+          Start date
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        </label>
+        <label className="wide">
+          Trainer name (optional)
+          <input value={trainer} maxLength={60} placeholder="For example: Rahul" onChange={(e) => setTrainer(e.target.value)} />
+        </label>
+        <p className="muted hint">Used when you tap &quot;Start as a program&quot;.</p>
+      </section>
       <ul className="sheet-list">
         {ROUTINE_TEMPLATES.map((t) => (
           <li key={t.id}>
@@ -270,7 +285,7 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
               type="button"
               aria-label={`Start ${t.name} as a program`}
               onClick={async () => {
-                await startProgram(db, profile.id, t.id)
+                await startProgram(db, profile.id, t.id, 8, { startDate: startDate || undefined, trainer })
                 await reload()
               }}
             >

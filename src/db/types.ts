@@ -156,6 +156,8 @@ export interface ProgramDay {
   week: number
   dayNo: number
   routineId: string
+  /** Planned calendar date (YYYY-MM-DD). Older programs have none; it is worked out from `startedOn`. */
+  date?: string
 }
 
 export interface ProgramPhase {
@@ -173,6 +175,8 @@ export interface Program {
   days: ProgramDay[]
   phases?: ProgramPhase[]
   startedOn?: string
+  /** Name of the trainer who set this plan, if any. */
+  trainer?: string
   currentPos: { week: number; dayNo: number }
   active: boolean
   sample?: true

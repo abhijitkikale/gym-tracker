@@ -2,7 +2,12 @@ import { photos } from '../assets/photos'
 import { useEffect, useState } from 'react'
 import type { GymDb } from '../db/db'
 import { daysWithWorkouts } from '../db/workoutRepo'
+import { activeProgram, dayDate, dayOn, isBeforeCurrent } from '../db/programRepo'
+import { listRoutines } from '../db/routineRepo'
+import type { Program, Routine } from '../db/types'
 import { toDateKey } from '../lib/dateKey'
+import { dayTypeLabel } from '../lib/dayTypes'
+import { niceDate } from '../components/ProgramSchedule'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const MONTHS = [
@@ -23,6 +28,23 @@ export default function CalendarScreen({ db, profileId, onOpenDate, today }: Pro
   const todayKey = toDateKey(now)
   const [cursor, setCursor] = useState({ year: now.getFullYear(), month: now.getMonth() })
   const [days, setDays] = useState<Set<number>>(new Set())
+  const [program, setProgram] = useState<Program | undefined>()
+  const [routines, setRoutines] = useState<Routine[]>([])
+  const [picked, setPicked] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([activeProgram(db, profileId), listRoutines(db, profileId)])
+      .then(([p, r]) => {
+        if (cancelled) return
+        setProgram(p)
+        setRoutines(r)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [db, profileId])
 
   useEffect(() => {
     let cancelled = false
@@ -41,6 +63,10 @@ export default function CalendarScreen({ db, profileId, onOpenDate, today }: Pro
       return { year: d.getFullYear(), month: d.getMonth() }
     })
   }
+
+  const plannedKeys = new Set(program ? program.days.map((d) => dayDate(program, d)) : [])
+  const planned = picked ? dayOn(program, picked) : undefined
+  const plannedRoutine = routines.find((r) => r.id === planned?.routineId)
 
   const lead = (new Date(cursor.year, cursor.month, 1).getDay() + 6) % 7
   const count = new Date(cursor.year, cursor.month + 1, 0).getDate()
@@ -68,9 +94,10 @@ export default function CalendarScreen({ db, profileId, onOpenDate, today }: Pro
               key={key}
               type="button"
               data-testid={`day-${key}`}
-              className={days.has(day) ? 'cal-day has-workout' : 'cal-day'}
+              className={`cal-day${days.has(day) ? ' has-workout' : ''}${plannedKeys.has(key) ? ' has-plan' : ''}${picked === key ? ' picked' : ''}`}
               aria-current={key === todayKey ? 'date' : undefined}
-              onClick={() => onOpenDate(key)}
+              aria-pressed={picked === key}
+              onClick={() => setPicked(key)}
             >
               {day}
               {days.has(day) && <span className="cal-dot" data-testid={`dot-${key}`} />}
@@ -80,7 +107,44 @@ export default function CalendarScreen({ db, profileId, onOpenDate, today }: Pro
       </div>
       <p className="cal-legend" aria-hidden="true">
         <span className="cal-dot-key" /> Workout day
+        {program && (
+          <>
+            {' '}
+            <span className="cal-plan-key" /> Planned
+          </>
+        )}
       </p>
+      {picked && (
+        <section className="card" aria-label="Plan for the day">
+          <h2>{niceDate(picked, todayKey).replace(/^./, (c) => c.toUpperCase())}</h2>
+          {planned && plannedRoutine ? (
+            <>
+              <p>
+                <strong>{plannedRoutine.dayType ? dayTypeLabel(plannedRoutine.dayType) : plannedRoutine.name}</strong>{' '}
+                <span className="muted">
+                  {program && isBeforeCurrent(program, planned) ? 'done or passed' : 'planned'} · week {planned.week} of {program?.weeks}
+                </span>
+              </p>
+              {plannedRoutine.dayType && <p className="muted">{plannedRoutine.name}</p>}
+              <ul className="sheet-list">
+                {plannedRoutine.items.map((it, i) => (
+                  <li key={`${it.libId ?? it.name}-${i}`}>
+                    {it.name ?? 'Exercise'}{' '}
+                    <span className="muted">
+                      {it.sets} sets · {it.repsMin === it.repsMax ? it.repsMin : `${it.repsMin}-${it.repsMax}`} reps
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="muted">{program ? 'Rest day. Nothing planned.' : 'No plan for this day.'}</p>
+          )}
+          <button type="button" onClick={() => onOpenDate(picked)}>
+            Log workout for this day
+          </button>
+        </section>
+      )}
     </section>
   )
 }

@@ -951,3 +951,14 @@ html[data-theme='light'] .empty-ok { color: #15803d; }
 .muscle-detail { padding: 8px 4px 0; }
 .delta-up { color: var(--ok); font-weight: 700; font-size: 0.875rem; }
 .delta-down { color: #ff6b70; font-weight: 700; font-size: 0.875rem; }
+
+.cal-day.has-plan { box-shadow: 0 0 0 1px var(--blue) inset; }
+.cal-day.picked { background: var(--card-3); border-color: var(--blue-hi); }
+.cal-plan-key { width: 14px; height: 14px; border-radius: 5px; border: 1px solid var(--blue); display: inline-block; vertical-align: middle; }
+.missed-box { border: 1px solid var(--red-hi); border-radius: 14px; padding: 12px; margin: 10px 0; }
+.missed-box button, .break-box button { width: 100%; margin-top: 8px; }
+.break-box { margin-top: 12px; }
+.break-box summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.figure-back { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 24%; }
+.figure-back svg { transform: scaleY(1.4); }
+.figure-card > .seg { margin: 8px; }
