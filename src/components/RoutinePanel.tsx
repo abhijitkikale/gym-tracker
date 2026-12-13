@@ -9,6 +9,7 @@ import type { LibraryExercise } from '../data/libraryTypes'
 import { loadLibrary, searchLibrary } from '../lib/library'
 import { parsePositive } from '../lib/validate'
 import { progressionHint } from '../lib/plates'
+import ExerciseInfo from './ExerciseInfo'
 import MissingExercise from './MissingExercise'
 import { usePersisted } from '../lib/persist'
 import { libImageUrls } from '../lib/libImages'
@@ -442,20 +443,20 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
       })}
       <label className="wide">
         Add another exercise today
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Start typing the name" autoComplete="off" aria-autocomplete="list" />
       </label>
       {q.trim() && results.length === 0 && <p className="muted hint">No match for that name.</p>}
       <button type="button" className="link-btn" onClick={() => setMissing((v) => !v)}>
         Can&apos;t find it? Add your own exercise
       </button>
       {missing && <MissingExercise db={db} lib={lib} initialName={q} onCreated={(e) => void addMissing(e)} />}
-      <ul className="sheet-list">
+      <ul className={results.length ? 'sheet-list suggest-list' : 'sheet-list'}>
         {results.map((e) => (
-          <li key={e.libId}>
-            <span>{e.name}</span>
-            <button type="button" aria-label={`Add ${e.name} to today`} onClick={() => void addExtra(e)}>
-              Add
+          <li key={e.libId} className="pick-row">
+            <button type="button" className="lib-row" aria-label={`Add ${e.name} to today`} onClick={() => void addExtra(e)}>
+              <span>{e.name}</span>
             </button>
+            <ExerciseInfo e={e} />
           </li>
         ))}
       </ul>

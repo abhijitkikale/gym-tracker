@@ -40,6 +40,33 @@ function alertWith(text: string, vibrate: number[] | null, lang?: string, voiceN
 
 export const alertPaused = (lang?: string, voiceName?: string) => alertWith('Walk paused. Screen locked.', null, lang, voiceName)
 
+/** Whole kilometres newly reached when the distance grows from `prevKm` to `km` (0 when none). */
+export const kmReached = (prevKm: number, km: number): number => {
+  const now = Math.floor(km + 1e-9)
+  return now > Math.floor(prevKm + 1e-9) ? now : 0
+}
+
+/** "1 kilometre done. 12 minutes so far." */
+export function kmMessage(km: number, ms: number): string {
+  const mins = Math.max(1, Math.round(ms / 60000))
+  const h = Math.floor(mins / 60)
+  const time = h > 0 ? `${h} ${h === 1 ? 'hour' : 'hours'} ${mins % 60} minutes` : `${mins} ${mins === 1 ? 'minute' : 'minutes'}`
+  return `${km} ${km === 1 ? 'kilometre' : 'kilometres'} done. ${time} so far.`
+}
+
+export const alertKm = (km: number, ms: number, lang?: string, voiceName?: string) => {
+  try {
+    speak(kmMessage(km, ms), lang, voiceName)
+  } catch {
+    // best effort
+  }
+  try {
+    navigator.vibrate?.([200, 100, 200])
+  } catch {
+    // best effort
+  }
+}
+
 export const alertResumed = (gapMs: number, lang?: string, voiceName?: string) => {
   const m = Math.max(1, Math.round(gapMs / 60000))
   alertWith(`Walk resumed. Screen was off for ${m} ${m === 1 ? 'minute' : 'minutes'}.`, [300, 150, 300, 150, 300], lang, voiceName)

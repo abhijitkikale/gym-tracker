@@ -63,6 +63,7 @@ export default function SettingsScreen({
   const [voiceLang, setVoiceLang] = useState(profile.voiceLang)
   const [voiceName, setVoiceName] = useState(profile.voiceName ?? AUTO_VOICE)
   const [walkAlerts, setWalkAlerts] = useState(profile.walkAlerts !== false)
+  const [walkKmAlerts, setWalkKmAlerts] = useState(profile.walkKmAlerts !== false)
   const [walkKeepRunning, setWalkKeepRunning] = useState(profile.walkKeepRunning === true)
   const [voices, setVoices] = useState<{ name: string; lang: string }[]>([])
   useEffect(() => {
@@ -137,6 +138,7 @@ export default function SettingsScreen({
         voiceLang: voiceLang.trim() || 'en-IN',
         voiceName: voiceName === AUTO_VOICE ? undefined : voiceName,
         walkAlerts,
+        walkKmAlerts,
         walkKeepRunning,
         toleranceCm: tol,
         goals: nextGoals,
@@ -311,6 +313,12 @@ export default function SettingsScreen({
           <input type="checkbox" checked={walkAlerts} onChange={(e) => setWalkAlerts(e.target.checked)} /> Walk alerts
         </label>
         <p className="muted">Speak and beep when a walk pauses because the screen locked, and when it resumes.</p>
+      </div>
+      <div>
+        <label>
+          <input type="checkbox" checked={walkKmAlerts} onChange={(e) => setWalkKmAlerts(e.target.checked)} /> Kilometre alerts
+        </label>
+        <p className="muted">Speak the distance and time at every kilometre of a walk or run (while the app is open).</p>
       </div>
       <div>
         <label>

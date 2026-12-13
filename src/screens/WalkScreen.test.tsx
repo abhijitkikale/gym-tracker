@@ -1,5 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, vi } from 'vitest'
+import { speak } from '../voice/speech'
+vi.mock('../voice/speech', () => ({ speak: vi.fn() }))
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { GymDb, newId } from '../db/db'
@@ -150,4 +152,20 @@ test('with the map on, accuracy is shown and weak fixes are marked as ignored', 
   geo.fix(12)
   expect(screen.getByRole('img', { name: 'Map of your route' })).toBeInTheDocument()
   expect(screen.getByText(/GPS accuracy ±8 m/)).toBeInTheDocument()
+})
+
+test('speaks at each kilometre once', async () => {
+  vi.mocked(speak).mockClear()
+  const geo = fakeGeo()
+  await setup()
+  await userEvent.click(screen.getByRole('button', { name: 'Start' }))
+  await screen.findByTestId('walk-black')
+  geo.fix(12)
+  geo.fix(12.006)
+  expect(speak).not.toHaveBeenCalled()
+  geo.fix(12.0095)
+  expect(speak).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(speak).mock.calls[0][0]).toMatch(/^1 kilometre done/)
+  geo.fix(12.012)
+  expect(speak).toHaveBeenCalledTimes(1)
 })

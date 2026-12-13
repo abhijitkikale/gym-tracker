@@ -9,6 +9,7 @@ import { libImageUrls } from '../lib/libImages'
 import { searchLibrary } from '../lib/library'
 import { muscleLabel, PAIRED_MUSCLE } from '../lib/muscles'
 import BodyMap from './BodyMap'
+import ExerciseInfo from './ExerciseInfo'
 import MissingExercise from './MissingExercise'
 
 const TYPE_CHIPS = DAY_TYPES.filter((d) => ['push', 'pull', 'legs', 'upper', 'lower', 'full'].includes(d.id))
@@ -47,7 +48,7 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
   const verb = mode === 'many' ? 'Add' : 'Choose'
 
   const row = (e: LibraryExercise) => (
-    <li key={e.libId}>
+    <li key={e.libId} className="pick-row">
       <label className="lib-row">
         <input
           type="checkbox"
@@ -58,6 +59,7 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
         {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
         <span>{e.name}</span>
       </label>
+      <ExerciseInfo e={e} />
     </li>
   )
 
@@ -75,6 +77,7 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
           </div>
         </>
       )}
+      {onDayType && !dayType && <p className="muted hint">Tap Push, Pull, Legs or another day above to see ideas for each part of the muscles.</p>}
       {sections.length > 0 && (
         <>
           <h3>{dayTypeLabel(dayType)} day: {mode === 'many' ? 'tick what you want' : 'choose one'}</h3>
@@ -104,29 +107,33 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
       <p className="muted">Or pick a body part to see its exercises{muscle ? `: ${muscleLabel(muscle)}` : ''}.</p>
       <BodyMap selected={muscle} onPick={(m) => { setMuscle(m); setMore(8) }} />
       <label>
-        {verb} exercise
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the library" />
+        Find an exercise
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Start typing, for example bench" autoComplete="off" aria-autocomplete="list" />
       </label>
-      <ul className="sheet-list">
-        {results.map((e) => (
-          <li key={e.libId}>
-            <button type="button" className="lib-row" aria-label={`${verb} ${e.name}`} onClick={() => { onPick(e); setQ('') }}>
-              {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
-              <span>{verb} {e.name}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {results.length > 0 && (
+        <ul className={muscle ? 'sheet-list' : 'sheet-list suggest-list'} aria-label={muscle ? undefined : 'Matching exercises'}>
+          {results.map((e) => (
+            <li key={e.libId} className="pick-row">
+              <button type="button" className="lib-row" aria-label={`${verb} ${e.name}`} onClick={() => { onPick(e); setQ('') }}>
+                {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+                <span>{e.name}</span>
+              </button>
+              <ExerciseInfo e={e} />
+            </li>
+          ))}
+        </ul>
+      )}
       {byPartner.length > 0 && partner && (
         <>
           <h4 className="part-head">Usually done with {muscleLabel(muscle).toLowerCase()}: {muscleLabel(partner).toLowerCase()}</h4>
           <ul className="sheet-list">
             {byPartner.map((e) => (
-              <li key={e.libId}>
+              <li key={e.libId} className="pick-row">
                 <button type="button" className="lib-row" aria-label={`${verb} ${e.name}`} onClick={() => onPick(e)}>
                   {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(ev) => { ev.currentTarget.style.display = 'none' }} />}
-                  <span>{verb} {e.name}</span>
+                  <span>{e.name}</span>
                 </button>
+                <ExerciseInfo e={e} />
               </li>
             ))}
           </ul>

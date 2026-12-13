@@ -9,6 +9,7 @@ import RoutinePanel from '../components/RoutinePanel'
 import PlateCalculator from '../components/PlateCalculator'
 import { blankRoutine, listRoutines, saveRoutine } from '../db/routineRepo'
 import { DAY_TYPES, dayTypeLabel } from '../lib/dayTypes'
+import { activeProgram, dayOn } from '../db/programRepo'
 import ExerciseDetail from '../components/ExerciseDetail'
 import { routineItemsFromSets } from '../lib/summary'
 import WalkMap from '../components/WalkMap'
@@ -138,7 +139,25 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const [showGuide, setShowGuide] = useState(false)
   const [exerciseId, setExerciseId] = useState('')
   const [dayType, setDayType] = usePersisted(`gym.type.${date}`, '')
+  /** Exercises ticked for this free workout, like a routine's list. */
+  const [planIds, setPlanIds] = usePersisted<string[]>(`gym.plan.${date}`, [])
   const [group, setGroup] = useState<GroupFilter>(loadGroup)
+  // No day type chosen yet: start from today's planned day so its options show straight away.
+  useEffect(() => {
+    if (dayType) return
+    let cancelled = false
+    Promise.all([activeProgram(db, profile.id), listRoutines(db, profile.id)])
+      .then(([p, rs]) => {
+        const rid = dayOn(p, date)?.routineId
+        const t = rs.find((r) => r.id === rid)?.dayType
+        if (!cancelled && t) setDayType(t)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, profile.id, date])
   const [sets, setSets] = useState<SetEntry[]>([])
   const [cardio, setCardio] = useState<CardioEntry[]>([])
   const [last, setLast] = useState<SetEntry[] | null>(null)
@@ -457,6 +476,22 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     listRoutines(db, profile.id).then(setRoutines).catch(() => {})
   }
 
+  /** Tick adds an exercise to today's list and opens it for logging; ticking again removes it (unless sets are logged). */
+  const toggleToday = (id: string, forceAdd = false) => {
+    if (planIds.includes(id) && !forceAdd) {
+      if (sets.some((s) => s.exerciseId === id)) return selectExercise(id)
+      setPlanIds(planIds.filter((i) => i !== id))
+      if (exerciseId === id) setExerciseId('')
+      return
+    }
+    setPlanIds(planIds.includes(id) ? planIds : [...planIds, id])
+    selectExercise(id)
+  }
+  const todays = useMemo(() => {
+    const ids = [...planIds, ...sets.map((s) => s.exerciseId)]
+    return [...new Set(ids)].map((id) => exercises.find((x) => x.id === id)).filter((x): x is Exercise => !!x && x.group !== 'cardio')
+  }, [planIds, sets, exercises])
+
   const setsByExercise = useMemo(() => {
     const groups = new Map<string, SetEntry[]>()
     for (const s of sets) groups.set(s.exerciseId, [...(groups.get(s.exerciseId) ?? []), s])
@@ -507,27 +542,44 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
       )}
 
       <div className="card" aria-label="Choose an exercise">
-        <h2>Choose an exercise</h2>
+        <h2>Choose exercises</h2>
+        {todays.length > 0 && (
+          <>
+            <p className="muted">Your exercises today. Tap one to log it.</p>
+            <div className="chip-row" role="group" aria-label="Today's exercises">
+              {todays.map((x) => (
+                <button key={x.id} type="button" aria-pressed={x.id === exerciseId} onClick={() => selectExercise(x.id)}>
+                  {x.name}
+                </button>
+              ))}
+            </div>
+            {exerciseId && planIds.includes(exerciseId) && !sets.some((s) => s.exerciseId === exerciseId) && (
+              <button type="button" aria-label="Remove this exercise from today" onClick={() => { setPlanIds(planIds.filter((i) => i !== exerciseId)); setExerciseId('') }}>
+                Remove exercise
+              </button>
+            )}
+          </>
+        )}
         <ExercisePicker
           db={db}
           lib={library}
-          mode="one"
+          mode="many"
           dayType={dayType}
           onDayType={setDayType}
-          isPicked={(e) => !!exerciseId && exercises.find((x) => x.id === exerciseId)?.libId === e.libId}
+          isPicked={(e) => planIds.some((id) => exercises.find((x) => x.id === id)?.libId === e.libId)}
           onPick={(e) =>
             void ensureExerciseForLib(db, e).then(async (row) => {
               setExercises(await listExercises(db))
-              selectExercise(row.id)
+              toggleToday(row.id)
             })
           }
           own={exercises.filter((x) => !x.libId && x.group !== 'cardio').map((x) => ({ id: x.id, name: x.name }))}
-          onPickOwn={selectExercise}
-          isOwnPicked={(id) => id === exerciseId}
+          onPickOwn={toggleToday}
+          isOwnPicked={(id) => planIds.includes(id)}
           onCreated={(row) =>
             void listExercises(db).then((l) => {
               setExercises(l)
-              selectExercise(row.id)
+              toggleToday(row.id, true)
             })
           }
         />

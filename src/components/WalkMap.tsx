@@ -1,8 +1,21 @@
+import { useEffect, useState } from 'react'
 import { boundsCentre, fitZoom, mapView, metresPerPixel, TILE, TILE_URL } from '../lib/mapTiles'
 import type { LatLon } from '../lib/walkTracker'
 
-export const MAP_W = 320
-export const MAP_H = 280
+/** Map size: as wide as the screen and about half as tall, so the route is easy to see. */
+const mapSize = () => ({
+  w: Math.max(240, Math.min(640, (typeof window === 'undefined' ? 375 : window.innerWidth) - 24)),
+  h: Math.max(260, Math.min(720, Math.round((typeof window === 'undefined' ? 812 : window.innerHeight) * 0.56))),
+})
+function useMapSize() {
+  const [size, setSize] = useState(mapSize)
+  useEffect(() => {
+    const on = () => setSize(mapSize())
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  return size
+}
 
 export interface RawFix {
   p: LatLon
@@ -23,6 +36,7 @@ interface Props {
 
 /** Map pictures from OpenStreetMap with the route drawn over them. Works without the pictures (offline) too. */
 export default function WalkMap({ segments, raw = [], here, fit }: Props) {
+  const { w: MAP_W, h: MAP_H } = useMapSize()
   const all = segments.flat()
   const centrePoints = fit ? [...all, ...raw.map((r) => r.p)] : []
   const centre: LatLon | undefined = fit ? (centrePoints.length ? boundsCentre(centrePoints) : undefined) : here?.p ?? all[all.length - 1]

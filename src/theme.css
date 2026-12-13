@@ -972,3 +972,12 @@ html[data-theme='light'] .empty-ok { color: #15803d; }
 .here-ring { fill: rgba(47,107,255,0.18); stroke: rgba(47,107,255,0.6); stroke-width: 1; }
 .here-dot { fill: #2f6bff; stroke: #fff; stroke-width: 2; }
 .walk-opt { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; }
+.suggest-list { list-style: none; margin: 4px 0 8px; padding: 4px; background: var(--card-2); border: 1px solid var(--border-hi); border-radius: 14px; box-shadow: var(--shadow-card); max-height: 55vh; overflow-y: auto; }
+.suggest-list li { border: 0 !important; padding: 0 !important; display: block; }
+.suggest-list .lib-row { width: 100%; text-align: left; }
+.ex-info { display: block; }
+.info-btn { min-width: 44px; min-height: 44px; border-radius: 50%; padding: 0; font-weight: 800; }
+.ex-info-body { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--card-3); font-size: 0.875rem; color: var(--text); }
+.pick-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pick-row > :first-child { flex: 1 1 0; min-width: 0; }
+.pick-row > .ex-info { flex-basis: 100%; }

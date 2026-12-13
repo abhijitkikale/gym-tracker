@@ -30,7 +30,7 @@ test('needs a name, then builds routines and an active program', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Next' }))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   for (let day = 0; day < 2; day++) {
-    await userEvent.type(screen.getByLabelText(/Search|Add exercise/i), 'bench')
+    await userEvent.type(screen.getByLabelText('Find an exercise'), 'bench')
     await userEvent.click((await screen.findAllByRole('button', { name: /^Add / }))[0])
     await userEvent.click(screen.getByRole('button', { name: day === 1 ? 'Save plan' : 'Next' }))
   }

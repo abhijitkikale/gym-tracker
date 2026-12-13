@@ -5,7 +5,7 @@ import { SHARED_PROFILE_ID, type Profile } from '../db/types'
 import { addCardio } from '../db/workoutRepo'
 import { toDateKey } from '../lib/dateKey'
 import WalkMap, { type RawFix } from '../components/WalkMap'
-import { alertPaused, alertResumed, startSilentLoop } from '../lib/walkAlerts'
+import { alertKm, alertPaused, alertResumed, kmReached, startSilentLoop } from '../lib/walkAlerts'
 import { keepAwake } from '../lib/wakeLock'
 import {
   addManualKm,
@@ -62,6 +62,8 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
   const hidden = useRef(false)
   const stopLoop = useRef<(() => void) | null>(null)
   const alerts = profile.walkAlerts !== false
+  const kmAlerts = profile.walkKmAlerts !== false
+  const announced = useRef(0)
 
   const update = (w: ActiveWalk, persist = true) => {
     walk.current = w
@@ -87,7 +89,13 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
         if (hidden.current) return
         const { latitude: lat, longitude: lon, accuracy } = pos.coords
         update(walkAddFix(walk.current, { lat, lon, accuracy }, Date.now()))
-        setKm(walk.current.distanceM / 1000)
+        const now = walk.current.distanceM / 1000
+        setKm(now)
+        const reached = kmReached(announced.current, now)
+        if (reached > 0) {
+          announced.current = reached
+          if (kmAlerts) alertKm(reached, Date.now() - walk.current.startedAt, profile.voiceLang, profile.voiceName)
+        }
         raw.current = [...raw.current.slice(-399), { p: [lat, lon], accuracy, used: accuracy <= MAX_ACCURACY_M }]
         setHere({ p: [lat, lon], accuracy })
       },
@@ -164,6 +172,7 @@ export default function WalkScreen({ db, profile, onBack }: { db: GymDb; profile
     setManual(w.manualKm)
     setMode(w.mode)
     raw.current = []
+    announced.current = Math.floor(w.distanceM / 1000)
     setHere(null)
     setPhase('tracking')
     // Ask for location first, inside the tap: iPhone only shows its permission prompt then, and a slow

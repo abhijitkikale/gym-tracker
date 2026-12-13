@@ -23,6 +23,8 @@ export interface Profile {
   toleranceCm: number
   /** Speak and beep when a walk pauses or resumes; on unless false. */
   walkAlerts?: boolean
+  /** Speak a short message at every kilometre of a walk; on unless false. */
+  walkKmAlerts?: boolean
   /** Experimental: loop silent audio during a walk. Off unless true. */
   walkKeepRunning?: boolean
   lastBackupAt?: string
