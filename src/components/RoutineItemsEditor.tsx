@@ -1,6 +1,7 @@
 import type { LibraryExercise } from '../data/libraryTypes'
 import type { GymDb } from '../db/db'
 import type { RoutineItem } from '../db/types'
+import { ExerciseInfoFor } from './ExerciseInfo'
 import ExercisePicker from './ExercisePicker'
 import NumberField from './NumberField'
 
@@ -44,6 +45,7 @@ export default function RoutineItemsEditor({ db, items, onChange, dayType, lib }
           return (
             <li key={`${it.libId ?? it.name}-${i}`}>
               <strong>{it.name ?? 'Exercise'}</strong>{' '}
+              <ExerciseInfoFor libId={it.libId} name={it.name} lib={lib} db={db} />{' '}
               {!isCardio(it) && (
                 <label>
                   Sets for {it.name}

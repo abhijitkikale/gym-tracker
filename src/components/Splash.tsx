@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import splashUrl from '../assets/splash.webp'
+import bannerUrl from '../assets/brand/fitvyn-banner-trim.jpg'
 
 const FADE_MS = 250
 
@@ -65,8 +65,8 @@ export default function Splash({ onEnter }: { onEnter: () => void }) {
         <img
           ref={img}
           className={`splash-img${ready ? ' splash-img-ready' : ''}`}
-          src={splashUrl}
-          alt="Gym & Health Tracker. Stronger than yesterday."
+          src={bannerUrl}
+          alt="FITVYN. Fitness and vitality."
           decoding="async"
           // lowercase: React 18 forwards unknown lowercase attributes to the DOM
           {...({ fetchpriority: 'high' } as Record<string, string>)}

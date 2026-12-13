@@ -5,6 +5,9 @@ import { listSessions } from '../db/sessionRepo'
 import type { Profile, Program, Routine } from '../db/types'
 import { toDateKey } from '../lib/dateKey'
 import { activeProgram, currentRoutineId } from '../db/programRepo'
+import { ExerciseInfoFor } from './ExerciseInfo'
+import { loadLibrary } from '../lib/library'
+import type { LibraryExercise } from '../data/libraryTypes'
 import ProgramSchedule from './ProgramSchedule'
 import { dayTypeLabel } from '../lib/dayTypes'
 import { nextRoutine, trainedDates, weekRow, weeksInARow, type WeekDay } from '../lib/weekStats'
@@ -31,6 +34,14 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
   const [program, setProgram] = useState<Program | undefined>()
   const [allRoutines, setAllRoutines] = useState<Routine[]>([])
   const [tick, setTick] = useState(0)
+  const [lib, setLib] = useState<LibraryExercise[]>([])
+  useEffect(() => {
+    let on = true
+    loadLibrary().then((l) => on && setLib(l)).catch(() => {})
+    return () => {
+      on = false
+    }
+  }, [])
   const target = profile.weeklyTarget && profile.weeklyTarget > 0 ? profile.weeklyTarget : 1
 
   useEffect(() => {
@@ -80,8 +91,11 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
             {next.dayType && <p className="muted">{next.name}</p>}
             <ul className="sheet-list">
               {items.map((it, i) => (
-                <li key={`${it.libId ?? it.name}-${i}`}>
-                  {it.name ?? 'Exercise'} <span className="muted">{it.sets} sets · {it.repsMin === it.repsMax ? it.repsMin : `${it.repsMin}-${it.repsMax}`} reps</span>
+                <li key={`${it.libId ?? it.name}-${i}`} className="pick-row">
+                  <span>
+                    {it.name ?? 'Exercise'} <span className="muted">{it.sets} sets · {it.repsMin === it.repsMax ? it.repsMin : `${it.repsMin}-${it.repsMax}`} reps</span>
+                  </span>
+                  <ExerciseInfoFor libId={it.libId} name={it.name} lib={lib} db={db} />
                 </li>
               ))}
             </ul>

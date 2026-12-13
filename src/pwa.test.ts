@@ -17,8 +17,8 @@ describe.skipIf(!runBuildChecks)('PWA build output', () => {
 
   it('emits a valid manifest', () => {
     const m = JSON.parse(readFileSync(join(dist, 'manifest.webmanifest'), 'utf8'))
-    expect(m.name).toBe('Gym Tracker')
-    expect(m.short_name).toBe('Gym')
+    expect(m.name).toBe('FITVYN')
+    expect(m.short_name).toBe('FITVYN')
     expect(m.display).toBe('standalone')
     expect(m.background_color).toBe('#0a0a0d')
     expect(m.theme_color).toBe('#0a0a0d')

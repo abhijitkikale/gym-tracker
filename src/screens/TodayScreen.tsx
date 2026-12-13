@@ -1,7 +1,7 @@
 import { loadActive } from '../lib/walkTracker'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import InstallCard from '../components/InstallCard'
-import Logo from '../components/Logo'
+import bannerUrl from '../assets/brand/fitvyn-banner-trim.jpg'
 import { photoOfDay, PhotoSlice } from '../components/Photo'
 import Icon from '../components/Icon'
 import Ring from '../components/Ring'
@@ -40,6 +40,8 @@ const MEALS: FoodEntry['meal'][] = ['breakfast', 'lunch', 'snack', 'dinner']
 const KCAL_ERROR = `Calories must be a whole number from 1 to ${MAX_KCAL}.`
 
 interface Props {
+  /** Opens the help sheet; the ? button sits under the banner. */
+  onHelp?: () => void
   db: GymDb
   profile: Profile
   onOpenGym: (date: string, opts?: GymOpen) => void
@@ -55,7 +57,7 @@ function parseKcal(input: string): number | null {
   return n !== null && Number.isInteger(n) ? n : null
 }
 
-export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, onOpenRoutines, onOpenWalk, engine }: Props) {
+export default function TodayScreen({ db, profile, onHelp, onOpenGym, onOpenProgress, onOpenRoutines, onOpenWalk, engine }: Props) {
   /** The day currently loaded; actions always re-read the clock themselves. */
   const [dayKey, setDayKey] = useState(() => toDateKey(new Date()))
   const speech = useMemo(() => engine ?? createWebSpeechEngine(), [engine])
@@ -250,9 +252,14 @@ export default function TodayScreen({ db, profile, onOpenGym, onOpenProgress, on
   const greet = greeting(profile)
   return (
     <div className="gym today">
+      <img className="home-banner" src={bannerUrl} alt="FITVYN, fitness and vitality" draggable={false} />
       <div className="page-head">
-        <Logo size={34} />
         <h1>Today</h1>
+        {onHelp && (
+          <button type="button" className="help-btn help-inline" aria-label="Help for this page" onClick={onHelp}>
+            ?
+          </button>
+        )}
       </div>
       <p className="greeting">{greet.title}</p>
       <p className="muted greeting-line">{greet.line}</p>

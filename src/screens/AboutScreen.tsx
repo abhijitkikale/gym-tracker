@@ -7,7 +7,7 @@ export default function AboutScreen({ onBack, extra }: { onBack: () => void; ext
       <button type="button" onClick={onBack}>
         Back
       </button>
-      <h1>Gym Tracker</h1>
+      <h1>FITVYN</h1>
       <p className="muted">Version {__APP_VERSION__}</p>
       <PrivacyNotice />
       <p className="muted">Exercise list and pictures: free-exercise-db (public domain), github.com/yuhonas/free-exercise-db.</p>

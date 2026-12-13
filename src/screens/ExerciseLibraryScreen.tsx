@@ -2,6 +2,7 @@ import { sentence } from '../lib/text'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import BodyMap, { MUSCLE_GROUP, MUSCLE_KEYS } from '../components/BodyMap'
 import SimilarHint from '../components/SimilarHint'
+import ExerciseInfo from '../components/ExerciseInfo'
 import ExerciseDetail from '../components/ExerciseDetail'
 import { libImageUrls } from '../lib/libImages'
 import { muscleLabel, PAIRED_MUSCLE } from '../lib/muscles'
@@ -139,13 +140,14 @@ export default function ExerciseLibraryScreen({
       )}
       <ul className="sheet-list" ref={listRef}>
         {items.slice(0, shown).map((it) => (
-          <li key={it.key}>
+          <li key={it.key} className="pick-row">
             <button type="button" className="lib-row" onClick={() => setOpen(it)}>
               {libImageUrls(it.entry?.libId)[0] && <img src={libImageUrls(it.entry?.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
               <span>
                 {it.name} <span className="muted">{sentence(it.group)}</span>
               </span>
             </button>
+            <ExerciseInfo e={it.entry} name={it.name} db={db} />
           </li>
         ))}
       </ul>

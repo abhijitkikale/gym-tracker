@@ -8,6 +8,9 @@ import type { Program, Routine } from '../db/types'
 import { toDateKey } from '../lib/dateKey'
 import { dayTypeLabel } from '../lib/dayTypes'
 import { niceDate } from '../components/ProgramSchedule'
+import { ExerciseInfoFor } from '../components/ExerciseInfo'
+import { loadLibrary } from '../lib/library'
+import type { LibraryExercise } from '../data/libraryTypes'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const MONTHS = [
@@ -31,6 +34,14 @@ export default function CalendarScreen({ db, profileId, onOpenDate, today }: Pro
   const [program, setProgram] = useState<Program | undefined>()
   const [routines, setRoutines] = useState<Routine[]>([])
   const [picked, setPicked] = useState<string | null>(null)
+  const [lib, setLib] = useState<LibraryExercise[]>([])
+  useEffect(() => {
+    let on = true
+    loadLibrary().then((l) => on && setLib(l)).catch(() => {})
+    return () => {
+      on = false
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -128,11 +139,14 @@ export default function CalendarScreen({ db, profileId, onOpenDate, today }: Pro
               {plannedRoutine.dayType && <p className="muted">{plannedRoutine.name}</p>}
               <ul className="sheet-list">
                 {plannedRoutine.items.map((it, i) => (
-                  <li key={`${it.libId ?? it.name}-${i}`}>
-                    {it.name ?? 'Exercise'}{' '}
-                    <span className="muted">
-                      {it.sets} sets · {it.repsMin === it.repsMax ? it.repsMin : `${it.repsMin}-${it.repsMax}`} reps
+                  <li key={`${it.libId ?? it.name}-${i}`} className="pick-row">
+                    <span>
+                      {it.name ?? 'Exercise'}{' '}
+                      <span className="muted">
+                        {it.sets} sets · {it.repsMin === it.repsMax ? it.repsMin : `${it.repsMin}-${it.repsMax}`} reps
+                      </span>
                     </span>
+                    <ExerciseInfoFor libId={it.libId} name={it.name} lib={lib} db={db} />
                   </li>
                 ))}
               </ul>

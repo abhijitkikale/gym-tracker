@@ -1,4 +1,4 @@
-# Gym Tracker
+# FITVYN
 
 An offline-first gym, food and health tracking app (React + TypeScript + Vite), installable as a PWA. Your data stays on each phone, in the browser's local database (IndexedDB). Nothing is sent to a server.
 

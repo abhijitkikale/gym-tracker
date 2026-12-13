@@ -291,7 +291,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           />
         </main>
       )}
-      {profile && !wizardUp && !splashUp && !privacyUp && (
+      {profile && !wizardUp && !splashUp && !privacyUp && (walkOpen || tab !== 'today') && (
         <div className="help-bar">
           <button type="button" className="help-btn" aria-label="Help for this page" onClick={() => setHelpOpen(true)}>
             ?
@@ -301,7 +301,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
       <main className="app-main" key={reloadKey} hidden={(wizardUp || installUp) && !splashUp && !privacyUp}>
         {walkOpen && profile && <WalkScreen db={db} profile={profile} onBack={() => setWalkOpen(false)} />}
         {!walkOpen && tab === 'today' && profile && (
-          <TodayScreen db={db} profile={profile} onOpenGym={openGym} onOpenProgress={openProgress} onOpenRoutines={openRoutines} onOpenWalk={() => setWalkOpen(true)} />
+          <TodayScreen db={db} profile={profile} onHelp={() => setHelpOpen(true)} onOpenGym={openGym} onOpenProgress={openProgress} onOpenRoutines={openRoutines} onOpenWalk={() => setWalkOpen(true)} />
         )}
         {!walkOpen &&
           tab === 'calendar' &&

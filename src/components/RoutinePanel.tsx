@@ -456,7 +456,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
             <button type="button" className="lib-row" aria-label={`Add ${e.name} to today`} onClick={() => void addExtra(e)}>
               <span>{e.name}</span>
             </button>
-            <ExerciseInfo e={e} />
+            <ExerciseInfo e={e} db={db} />
           </li>
         ))}
       </ul>

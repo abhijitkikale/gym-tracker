@@ -59,7 +59,7 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
         {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
         <span>{e.name}</span>
       </label>
-      <ExerciseInfo e={e} />
+      <ExerciseInfo e={e} db={db} />
     </li>
   )
 
@@ -118,7 +118,7 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
                 {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
                 <span>{e.name}</span>
               </button>
-              <ExerciseInfo e={e} />
+              <ExerciseInfo e={e} db={db} />
             </li>
           ))}
         </ul>
@@ -133,7 +133,7 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
                   {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(ev) => { ev.currentTarget.style.display = 'none' }} />}
                   <span>{e.name}</span>
                 </button>
-                <ExerciseInfo e={e} />
+                <ExerciseInfo e={e} db={db} />
               </li>
             ))}
           </ul>

@@ -32,9 +32,9 @@ export default defineConfig({
         navigateFallback: 'index.html',
       },
       manifest: {
-        name: 'Gym Tracker',
-        short_name: 'Gym',
-        description: 'Offline gym, food and health tracker',
+        name: 'FITVYN',
+        short_name: 'FITVYN',
+        description: 'FITVYN: private fitness and vitality tracker. Works offline.',
         display: 'standalone',
         background_color: '#0a0a0d',
         theme_color: '#0a0a0d',
