@@ -83,7 +83,23 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
       </section>
       <section className="card" aria-label="Today's workout">
         <h2>Today&apos;s workout</h2>
-        {next ? (
+        {workedOut && next ? (
+          <>
+            <p className="empty empty-ok">Today&apos;s workout is done. No exercises left today.</p>
+            <p className="muted">
+              Next up: {next.dayType ? dayTypeLabel(next.dayType) : next.name}
+              {next.dayType ? ` (${next.name})` : ''}
+            </p>
+            {onFree && (
+              <button type="button" className="primary" onClick={onFree}>
+                Add an extra workout
+              </button>
+            )}
+            <button type="button" className="link-btn" onClick={() => onStart(next.id)}>
+              Start {next.dayType ? dayTypeLabel(next.dayType) : next.name} now anyway
+            </button>
+          </>
+        ) : next ? (
           <>
             <p>
               <strong>{next.dayType ? dayTypeLabel(next.dayType) : next.name}</strong>
@@ -119,10 +135,10 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
           </>
         )}
         {program && <ProgramSchedule db={db} program={program} routines={allRoutines} onChanged={() => setTick((t) => t + 1)} />}
-        {workedOut !== undefined && (
+        {workedOut !== undefined && !(workedOut && next) && (
           <p className={workedOut ? 'empty empty-ok' : 'empty'}>{workedOut ? 'Workout logged today.' : 'No workout logged today.'}</p>
         )}
-        {onFree && (
+        {onFree && !(workedOut && next) && (
           <button type="button" onClick={onFree}>
             Log a free workout
           </button>

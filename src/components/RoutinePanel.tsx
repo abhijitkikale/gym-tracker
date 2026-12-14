@@ -68,6 +68,8 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
   const [error, setError] = useState('')
   const [mins, setMins] = usePersisted<Record<string, string>>(`${dk}.mins`, {})
   const [missing, setMissing] = useState(false)
+  /** Cardio exercises the person wants to log with weights (for example kettlebell work). */
+  const [weighted, setWeighted] = usePersisted<string[]>(`${dk}.weighted`, [])
   const unit = profile.weightUnit
 
   useEffect(() => {
@@ -183,7 +185,11 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
       return
     }
     setError('')
-    await addCardio(db, profile.id, date, it.exercise.id, { minutes: m })
+    // One entry per exercise per day: saving again replaces the minutes instead of adding a second entry.
+    const existing = cardio.find((c) => c.exerciseId === it.exercise!.id)
+    if (existing) await db.cardio.update(existing.id, { minutes: m })
+    else await addCardio(db, profile.id, date, it.exercise.id, { minutes: m })
+    setMins((x) => ({ ...x, [it.exercise!.id]: String(m) }))
     onChanged?.()
   }
   const addMissing = async (row: Exercise) => {
@@ -309,14 +315,14 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
             </div>
           )
         }
-        if (id && it.exercise?.group === 'cardio') {
+        if (id && it.exercise?.group === 'cardio' && !weighted.includes(id)) {
           const doneC = cardio.filter((c) => c.exerciseId === id)
           return (
             <div key={`${it.name}-${i}`} className="ws-item" role="group" aria-label={it.name}>
               <div className="ws-head">
                 <strong>{it.name}</strong> <span className="muted">{it.item.repsMin} min planned</span>
               </div>
-              {doneC.map((c) => (
+              {doneC.slice(0, 1).map((c) => (
                 <p key={c.id} className="empty-ok">Saved: {c.minutes ?? 0} min</p>
               ))}
               <div className="ws-row ws-cardio">
@@ -327,9 +333,16 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
                   onChange={(e) => setMins((m) => ({ ...m, [id]: e.target.value }))}
                 />
                 <button type="button" className="ws-save" aria-label={`Save ${it.name}`} onClick={() => void saveCardio(it)}>
-                  Save
+                  {doneC.length > 0 ? 'Update' : 'Save'}
                 </button>
               </div>
+              <div className="ws-actions">
+                <span className="muted">Lifting weights with it, for example a kettlebell?</span>
+                <button type="button" aria-label={`Add weights to ${it.name}`} onClick={() => setWeighted((w) => [...w, id])}>
+                  Add weights
+                </button>
+              </div>
+              <ExerciseHelp name={it.name} libId={it.exercise?.libId ?? it.item.libId} group={it.exercise?.group} videoUrl={it.exercise?.videoUrl} db={db} />
               {doneC.length === 0 && (
                 <div className="ws-actions">
                   <button type="button" className="ws-remove" aria-label={`Remove ${it.name} from today`} onClick={() => setSkipped((sk) => [...sk, id])}>
@@ -350,7 +363,12 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
                 {doneFor(id)} of {target + (dr ? 1 : 0)} sets · {it.item.repsMin === it.item.repsMax ? it.item.repsMin : `${it.item.repsMin}-${it.item.repsMax}`} reps
               </span>
             </div>
-            <ExerciseHelp name={it.name} libId={it.exercise?.libId ?? it.item.libId} group={it.exercise?.group} videoUrl={it.exercise?.videoUrl} />
+            <ExerciseHelp name={it.name} libId={it.exercise?.libId ?? it.item.libId} group={it.exercise?.group} videoUrl={it.exercise?.videoUrl} db={db} />
+            {id && weighted.includes(id) && (
+              <button type="button" onClick={() => setWeighted((w) => w.filter((x) => x !== id))}>
+                Minutes only
+              </button>
+            )}
             {hints[items.indexOf(it)] && <p className="muted hint">{hints[items.indexOf(it)]}</p>}
             {!id ? (
               <p className="muted hint">This exercise could not be loaded. Log it with the exercise picker below.</p>
@@ -468,7 +486,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
 }
 
 /** Pictures and video links for one exercise, folded away until opened. */
-function ExerciseHelp({ name, libId, group, videoUrl }: { name: string; libId?: string; group?: string; videoUrl?: string }) {
+function ExerciseHelp({ name, libId, group, videoUrl, db }: { name: string; libId?: string; group?: string; videoUrl?: string; db: GymDb }) {
   const pics = libImageUrls(libId)
   return (
     <details className="ex-help">
@@ -480,7 +498,7 @@ function ExerciseHelp({ name, libId, group, videoUrl }: { name: string; libId?: 
           ))}
         </div>
       )}
-      <ExerciseLinks name={name} group={group} videoUrl={videoUrl} />
+      <ExerciseLinks name={name} group={group} videoUrl={videoUrl} db={db} libId={libId} />
       {pics.length > 0 && <p className="credit">Pictures: free-exercise-db (public domain).</p>}
     </details>
   )

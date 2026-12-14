@@ -35,3 +35,6 @@ const GROUP_MUSCLE: Record<string, string> = { core: 'abdominals', legs: 'quadri
 export function muscleWikiFor(muscle?: string, group?: string): string {
   return muscleWikiUrl(muscle ?? (group ? GROUP_MUSCLE[group] ?? group : undefined))
 }
+
+/** A search that lands on the exercise's own MuscleWiki page (their pages cannot be guessed from the name). */
+export const muscleWikiSearchUrl = (name: string): string => `https://duckduckgo.com/?q=${encodeURIComponent(`site:musclewiki.com ${name}`)}`

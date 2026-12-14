@@ -34,6 +34,7 @@ import ExercisePicker from '../components/ExercisePicker'
 import ExerciseLinks from '../components/ExerciseLinks'
 import { matchExercise } from '../lib/matchExercise'
 import { displayToKg, kgToDisplay } from '../lib/units'
+import { volumeKg } from '../lib/summary'
 import { parsePositive } from '../lib/validate'
 import { keepAwake } from '../lib/wakeLock'
 import VoiceSheet from '../components/VoiceSheet'
@@ -177,6 +178,10 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const [cardioVals, setCardioVals] = useState<Record<string, string>>({})
   const [cardioError, setCardioError] = useState('')
   const [routeOpen, setRouteOpen] = useState<string | null>(null)
+  /** Cardio exercises logged with weights today (for example kettlebell work). */
+  const [weightedIds, setWeightedIds] = usePersisted<string[]>(`gym.weighted.${date}`, [])
+  const [freeMins, setFreeMins] = useState('')
+  const [finishedFree, setFinishedFree] = useState(false)
 
   const strength = useMemo(() => exercises.filter((e) => e.group !== 'cardio'), [exercises])
   /** Picker list only: voice matching always searches all of `strength`. */
@@ -214,7 +219,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   useEffect(() => {
     let cancelled = false
     loadLibrary().then((lib) => {
-      if (!cancelled) setLibrary(lib.filter((e) => e.group !== 'cardio'))
+      if (!cancelled) setLibrary(lib)
     })
     return () => {
       cancelled = true
@@ -489,7 +494,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   }
   const todays = useMemo(() => {
     const ids = [...planIds, ...sets.map((s) => s.exerciseId)]
-    return [...new Set(ids)].map((id) => exercises.find((x) => x.id === id)).filter((x): x is Exercise => !!x && x.group !== 'cardio')
+    return [...new Set(ids)].map((id) => exercises.find((x) => x.id === id)).filter((x): x is Exercise => !!x)
   }, [planIds, sets, exercises])
 
   const setsByExercise = useMemo(() => {
@@ -497,6 +502,30 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
     for (const s of sets) groups.set(s.exerciseId, [...(groups.get(s.exerciseId) ?? []), s])
     return [...groups.entries()]
   }, [sets])
+
+  const doneToday = (id: string) => sets.some((s) => s.exerciseId === id) || cardio.some((c) => c.exerciseId === id)
+  const allFreeDone = !routineId && planIds.length > 0 && planIds.every(doneToday)
+  if (finishedFree) {
+    const working = sets.filter((s) => !s.warmup)
+    const mins = cardio.reduce((t, c) => t + (c.minutes ?? 0), 0)
+    return (
+      <section className="gym">
+        <div className="card" aria-label="Workout summary">
+          <h2>Workout complete</h2>
+          <ul className="sheet-list">
+            <li>Exercises: {new Set([...sets.map((s) => s.exerciseId), ...cardio.map((c) => c.exerciseId)]).size}</li>
+            <li>Sets: {working.length}</li>
+            <li>
+              Volume: {Math.round(kgToDisplay(volumeKg(sets), profile.weightUnit))} {profile.weightUnit}
+            </li>
+            {mins > 0 && <li>Cardio: {Math.round(mins)} min</li>}
+          </ul>
+          <button type="button" className="primary" onClick={onBack}>Back</button>
+          <button type="button" onClick={() => setFinishedFree(false)}>Add more exercises</button>
+        </div>
+      </section>
+    )
+  }
 
   if (showGuide && exerciseId) {
     const row = exercises.find((e) => e.id === exerciseId)
@@ -526,7 +555,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
 
       {!routineId && routines.length > 0 && (
         <div className="card">
-          <h2>{profile.planName || 'Your routines'}</h2>
+          <h2>{profile.planName || 'Standard routines'}</h2>
           {profile.goalText && <p><strong>My goal:</strong> {profile.goalText}</p>}
           <ul className="sheet-list">
             {routines.map((r) => (
@@ -553,6 +582,15 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
                 </button>
               ))}
             </div>
+            {allFreeDone && (
+              <div className="card" role="status">
+                <p className="empty empty-ok">All your exercises are done.</p>
+                <button type="button" className="primary" onClick={() => setFinishedFree(true)}>
+                  Finish workout for the day
+                </button>
+                <p className="muted">Or tick more exercises below to keep going.</p>
+              </div>
+            )}
             {exerciseId && planIds.includes(exerciseId) && !sets.some((s) => s.exerciseId === exerciseId) && (
               <button type="button" aria-label="Remove this exercise from today" onClick={() => { setPlanIds(planIds.filter((i) => i !== exerciseId)); setExerciseId('') }}>
                 Remove exercise
@@ -573,7 +611,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
               toggleToday(row.id)
             })
           }
-          own={exercises.filter((x) => !x.libId && x.group !== 'cardio').map((x) => ({ id: x.id, name: x.name }))}
+          own={exercises.filter((x) => !x.libId).map((x) => ({ id: x.id, name: x.name }))}
           onPickOwn={toggleToday}
           isOwnPicked={(id) => planIds.includes(id)}
           onCreated={(row) =>
@@ -638,7 +676,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
           {(() => {
             const row = exercises.find((x) => x.id === exerciseId)
             const entry = row?.libId ? findByLibId(library, row.libId) : undefined
-            return <ExerciseLinks name={nameOf(exerciseId)} muscle={entry?.primary[0]} group={row?.group} videoUrl={row?.videoUrl} />
+            return <ExerciseLinks name={nameOf(exerciseId)} muscle={entry?.primary[0]} group={row?.group} videoUrl={row?.videoUrl} db={db} libId={row?.libId} />
           })()}
           <p className="muted">
             {last
@@ -646,7 +684,40 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
               : 'Last time: no previous sets'}
           </p>
 
-          {pending ? (
+          {exercises.find((x) => x.id === exerciseId)?.group === 'cardio' && !weightedIds.includes(exerciseId) ? (
+            <div className="ws-cardio-free">
+              {(() => {
+                const done = cardio.find((c) => c.exerciseId === exerciseId)
+                return (
+                  <>
+                    {done && <p className="empty-ok">Saved: {done.minutes ?? 0} min</p>}
+                    <label>
+                      Minutes
+                      <input inputMode="decimal" value={freeMins} placeholder={done ? String(done.minutes ?? '') : 'for example 20'} onChange={(e) => setFreeMins(e.target.value)} />
+                    </label>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={async () => {
+                        const m = Number(freeMins)
+                        if (!Number.isFinite(m) || m <= 0 || m > 1000) return setCardioError('Minutes must be a number above 0 and at most 1000.')
+                        setCardioError('')
+                        if (done) await db.cardio.update(done.id, { minutes: m })
+                        else await addCardio(db, profile.id, date, exerciseId, { minutes: m })
+                        setFreeMins('')
+                        await reload()
+                      }}
+                    >
+                      {done ? 'Update minutes' : 'Save minutes'}
+                    </button>
+                    {cardioError && <p role="alert" className="error">{cardioError}</p>}
+                    <p className="muted">Lifting weights with it, for example a kettlebell?</p>
+                    <button type="button" onClick={() => setWeightedIds([...weightedIds, exerciseId])}>Add weights</button>
+                  </>
+                )
+              })()}
+            </div>
+          ) : pending ? (
             <div>
               <p data-testid="pending">
                 {`${nameOf(exerciseId)}, set ${shownSetNo}: ${kgToDisplay(pending.weightKg, unit)} ${unit} × ${pending.reps} reps`}

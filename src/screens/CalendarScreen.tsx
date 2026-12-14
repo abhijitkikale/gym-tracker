@@ -8,6 +8,8 @@ import type { Program, Routine } from '../db/types'
 import { toDateKey } from '../lib/dateKey'
 import { dayTypeLabel } from '../lib/dayTypes'
 import { niceDate } from '../components/ProgramSchedule'
+import { listCardio, listSets } from '../db/workoutRepo'
+import { kgToDisplay } from '../lib/units'
 import { ExerciseInfoFor } from '../components/ExerciseInfo'
 import { loadLibrary } from '../lib/library'
 import type { LibraryExercise } from '../data/libraryTypes'
@@ -35,6 +37,24 @@ export default function CalendarScreen({ db, profileId, onOpenDate, today }: Pro
   const [routines, setRoutines] = useState<Routine[]>([])
   const [picked, setPicked] = useState<string | null>(null)
   const [lib, setLib] = useState<LibraryExercise[]>([])
+  const [done, setDone] = useState<string[]>([])
+  useEffect(() => {
+    if (!picked) return
+    let on = true
+    ;(async () => {
+      const [sets, cardio, ex, prof] = await Promise.all([listSets(db, profileId, picked), listCardio(db, profileId, picked), db.exercises.toArray(), db.profiles.get(profileId)])
+      const unit = prof?.weightUnit ?? 'kg'
+      const name = (id: string) => ex.find((e) => e.id === id)?.name ?? 'Exercise'
+      const by = new Map<string, string[]>()
+      for (const st of sets) by.set(st.exerciseId, [...(by.get(st.exerciseId) ?? []), `${kgToDisplay(st.weightKg, unit)} ${unit} × ${st.reps}${st.warmup ? ' (warm-up)' : ''}`])
+      const lines = [...by.entries()].map(([id, v]) => `${name(id)}: ${v.length} ${v.length === 1 ? 'set' : 'sets'} · ${v.join(', ')}`)
+      for (const c of cardio) lines.push(`${name(c.exerciseId)}: ${[c.minutes != null ? `${c.minutes} min` : '', c.km != null ? `${c.km} km` : ''].filter(Boolean).join(', ') || 'logged'}`)
+      if (on) setDone(lines)
+    })().catch(() => on && setDone([]))
+    return () => {
+      on = false
+    }
+  }, [db, profileId, picked])
   useEffect(() => {
     let on = true
     loadLibrary().then((l) => on && setLib(l)).catch(() => {})
@@ -153,6 +173,16 @@ export default function CalendarScreen({ db, profileId, onOpenDate, today }: Pro
             </>
           ) : (
             <p className="muted">{program ? 'Rest day. Nothing planned.' : 'No plan for this day.'}</p>
+          )}
+          {done.length > 0 && (
+            <>
+              <h3>What you did</h3>
+              <ul className="sheet-list" aria-label="Exercises done">
+                {done.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </>
           )}
           <button type="button" onClick={() => onOpenDate(picked)}>
             Log workout for this day

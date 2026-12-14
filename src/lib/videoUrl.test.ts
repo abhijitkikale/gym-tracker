@@ -24,3 +24,8 @@ describe('muscleWikiUrl', () => {
     expect(muscleWikiUrl()).toBe('https://musclewiki.com/exercises')
   })
 })
+
+import { muscleWikiSearchUrl } from './videoUrl'
+test('muscleWikiSearchUrl searches musclewiki.com for the exercise', () => {
+  expect(muscleWikiSearchUrl('Barbell curl')).toBe('https://duckduckgo.com/?q=site%3Amusclewiki.com%20Barbell%20curl')
+})

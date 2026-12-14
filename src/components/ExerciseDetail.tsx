@@ -169,7 +169,7 @@ export default function ExerciseDetail({ db, profile, entry, row, onBack, onUse 
             <p className="muted">This is your own exercise, so there is no guide. Group: {sentence(row?.group ?? '')}.</p>
           )}
           <h2>Watch a video</h2>
-          <ExerciseLinks name={name} muscle={entry?.primary[0]} group={row?.group} videoUrl={videoUrl} />
+          <ExerciseLinks name={name} muscle={entry?.primary[0]} group={row?.group} videoUrl={videoUrl} db={db} libId={row?.libId ?? entry?.libId} />
           {videoUrl && (
             <button type="button" onClick={() => void saveVideo(null)}>
               Remove my video link

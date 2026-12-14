@@ -6,13 +6,13 @@ import type { GymDb } from '../db/db'
 import type { Exercise } from '../db/types'
 import { suggestByPart } from '../lib/dayParts'
 import { libImageUrls } from '../lib/libImages'
-import { searchLibrary } from '../lib/library'
+import { isCardioLike, searchLibrary } from '../lib/library'
 import { muscleLabel, PAIRED_MUSCLE } from '../lib/muscles'
 import BodyMap from './BodyMap'
 import ExerciseInfo from './ExerciseInfo'
 import MissingExercise from './MissingExercise'
 
-const TYPE_CHIPS = DAY_TYPES.filter((d) => ['push', 'pull', 'legs', 'upper', 'lower', 'full'].includes(d.id))
+const TYPE_CHIPS = DAY_TYPES.filter((d) => ['push', 'pull', 'legs', 'upper', 'lower', 'full', 'cardio'].includes(d.id))
 
 interface Props {
   db: GymDb
@@ -65,6 +65,23 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
 
   return (
     <div className="exercise-picker">
+      <label className="find-box">
+        <strong>Find an exercise</strong>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Start typing, for example bench" autoComplete="off" aria-autocomplete="list" />
+      </label>
+      {results.length > 0 && (
+        <ul className={muscle ? 'sheet-list' : 'sheet-list suggest-list'} aria-label={muscle ? undefined : 'Matching exercises'}>
+          {results.map((e) => (
+            <li key={e.libId} className="pick-row">
+              <button type="button" className="lib-row" aria-label={`${verb} ${e.name}`} onClick={() => { onPick(e); setQ('') }}>
+                {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
+                <span>{e.name}</span>
+              </button>
+              <ExerciseInfo e={e} db={db} />
+            </li>
+          ))}
+        </ul>
+      )}
       {onDayType && (
         <>
           <p className="muted">What are you training?</p>
@@ -78,7 +95,7 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
         </>
       )}
       {onDayType && !dayType && <p className="muted hint">Tap Push, Pull, Legs or another day above to see ideas for each part of the muscles.</p>}
-      {sections.length > 0 && (
+      {dayType !== 'cardio' && sections.length > 0 && (
         <>
           <h3>{dayTypeLabel(dayType)} day: {mode === 'many' ? 'tick what you want' : 'choose one'}</h3>
           {sections.map((sec) => (
@@ -87,6 +104,18 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
               <ul className="sheet-list tick-list">{sec.items.map(row)}</ul>
             </div>
           ))}
+        </>
+      )}
+      {dayType === 'cardio' && (
+        <>
+          <h3>Cardio day: {mode === 'many' ? 'tick what you want' : 'choose one'}</h3>
+          <p className="muted">Burpees, mountain climbers, skipping, running, walking and other heart-rate exercises.</p>
+          <ul className="sheet-list tick-list">
+            {lib
+              .filter(isCardioLike)
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map(row)}
+          </ul>
         </>
       )}
       {own.length > 0 && onPickOwn && (
@@ -106,23 +135,6 @@ export default function ExercisePicker({ db, lib, mode, isPicked, onPick, dayTyp
       )}
       <p className="muted">Or pick a body part to see its exercises{muscle ? `: ${muscleLabel(muscle)}` : ''}.</p>
       <BodyMap selected={muscle} onPick={(m) => { setMuscle(m); setMore(8) }} />
-      <label>
-        Find an exercise
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Start typing, for example bench" autoComplete="off" aria-autocomplete="list" />
-      </label>
-      {results.length > 0 && (
-        <ul className={muscle ? 'sheet-list' : 'sheet-list suggest-list'} aria-label={muscle ? undefined : 'Matching exercises'}>
-          {results.map((e) => (
-            <li key={e.libId} className="pick-row">
-              <button type="button" className="lib-row" aria-label={`${verb} ${e.name}`} onClick={() => { onPick(e); setQ('') }}>
-                {libImageUrls(e.libId)[0] && <img src={libImageUrls(e.libId)[0]} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none' }} />}
-                <span>{e.name}</span>
-              </button>
-              <ExerciseInfo e={e} db={db} />
-            </li>
-          ))}
-        </ul>
-      )}
       {byPartner.length > 0 && partner && (
         <>
           <h4 className="part-head">Usually done with {muscleLabel(muscle).toLowerCase()}: {muscleLabel(partner).toLowerCase()}</h4>

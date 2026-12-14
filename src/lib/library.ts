@@ -64,3 +64,7 @@ export function searchLibrary(
     })
     .sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name))
 }
+
+/** Exercises that raise the heart rate and are timed (minutes) rather than counted in sets: all cardio plus burpees, mountain climbers, skipping, running and walking forms. */
+export const isCardioLike = (e: Pick<LibraryExercise, 'name' | 'group'>): boolean =>
+  e.group === 'cardio' || (/^(burpee|mountain climber|skipping|fast skipping|high knee|jumping jack|jog|run|walk|walking|brisk|power walk|sprint|battle rope|shadow box)/i.test(e.name) && !/lunge/i.test(e.name))

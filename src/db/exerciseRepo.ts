@@ -1,7 +1,7 @@
 import { STARTER_EXERCISES } from '../data/exercises'
 import type { LibraryExercise } from '../data/libraryTypes'
 import { STARTER_LIB_MAP } from '../data/starterLibMap'
-import { findByLibId, loadLibrary, normaliseName } from '../lib/library'
+import { findByLibId, isCardioLike, loadLibrary, normaliseName } from '../lib/library'
 import { newId, type GymDb } from './db'
 import { SHARED_PROFILE_ID, type Exercise } from './types'
 
@@ -65,7 +65,7 @@ export async function ensureExerciseForLib(db: GymDb, entry: LibraryExercise): P
       id: entry.libId,
       profileId: SHARED_PROFILE_ID,
       name: entry.name,
-      group: entry.group,
+      group: isCardioLike(entry) ? 'cardio' : entry.group,
       custom: false,
       libId: entry.libId,
     }
