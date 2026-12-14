@@ -173,6 +173,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
   const [editError, setEditError] = useState('')
   const [counterError, setCounterError] = useState('')
   const busy = useRef(false)
+  const lastCounted = useRef({ key: '', at: 0 })
 
   const [cardioId, setCardioId] = useState('')
   const [cardioVals, setCardioVals] = useState<Record<string, string>>({})
@@ -405,6 +406,11 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
       return false
     }
     setCounterError('')
+    // A double tap sends the same set twice within a moment: ignore the repeat.
+    const key = `${exerciseId}|${weightKg}|${countedReps}`
+    const nowMs = Date.now()
+    if (lastCounted.current.key === key && nowMs - lastCounted.current.at < 700) return false
+    lastCounted.current = { key, at: nowMs }
     busy.current = true
     try {
       await addSet(db, profile.id, date, exerciseId, weightKg, countedReps, undefined, setExtras())
