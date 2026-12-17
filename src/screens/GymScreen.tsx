@@ -5,7 +5,7 @@ import { ensureExerciseForLib, listExercises } from '../db/exerciseRepo'
 import type { LibraryExercise } from '../data/libraryTypes'
 import { findByLibId, loadLibrary } from '../lib/library'
 import type { GymOpen } from '../lib/gymOpen'
-import RoutinePanel from '../components/RoutinePanel'
+import RoutinePanel, { FREE_ROUTINE } from '../components/RoutinePanel'
 import PlateCalculator from '../components/PlateCalculator'
 import { blankRoutine, listRoutines, saveRoutine } from '../db/routineRepo'
 import { DAY_TYPES, dayTypeLabel } from '../lib/dayTypes'
@@ -33,6 +33,7 @@ import { GROUP_OPTIONS, type GroupFilter } from '../lib/groups'
 import ExercisePicker from '../components/ExercisePicker'
 import ExerciseLinks from '../components/ExerciseLinks'
 import { matchExercise } from '../lib/matchExercise'
+import { finishSession, startSession } from '../db/sessionRepo'
 import { displayToKg, kgToDisplay } from '../lib/units'
 import { volumeKg } from '../lib/summary'
 import { parsePositive } from '../lib/validate'
@@ -559,9 +560,22 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
         />
       )}
 
+      {!routineId && (
+        <RoutinePanel
+          db={db}
+          profile={profile}
+          routineId={FREE_ROUTINE}
+          date={date}
+          cardio={cardio}
+          sets={sets}
+          onChanged={() => void reload()}
+          onExercisesChanged={refreshExercises}
+        />
+      )}
+
       {!routineId && routines.length > 0 && (
         <div className="card">
-          <h2>{profile.planName || 'Standard routines'}</h2>
+          <h2>{profile.planName || 'Or start a standard routine'}</h2>
           {profile.goalText && <p><strong>My goal:</strong> {profile.goalText}</p>}
           <ul className="sheet-list">
             {routines.map((r) => (
@@ -576,6 +590,8 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
         </div>
       )}
 
+      <details className="card advanced-log">
+        <summary>Advanced logging: voice, rep counter, plate calculator</summary>
       <div className="card" aria-label="Choose an exercise">
         <h2>Choose exercises</h2>
         {todays.length > 0 && (
@@ -591,7 +607,11 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
             {allFreeDone && (
               <div className="card" role="status">
                 <p className="empty empty-ok">All your exercises are done.</p>
-                <button type="button" className="primary" onClick={() => setFinishedFree(true)}>
+                <button type="button" className="primary" onClick={async () => {
+                    const ses = await startSession(db, profile.id, date, undefined, 'Free workout')
+                    await finishSession(db, ses.id)
+                    setFinishedFree(true)
+                  }}>
                   Finish workout for the day
                 </button>
                 <p className="muted">Or tick more exercises below to keep going.</p>
@@ -895,6 +915,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
           </div>
         ))}
       </div>
+      </details>
       {!exerciseId && <PhotoSlice src={photos.bench} className="empty-photo" />}
       {voice.state && (
         <VoiceSheet

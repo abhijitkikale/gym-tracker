@@ -61,6 +61,26 @@ export async function advanceProgram(db: GymDb, profileId: string, routineId: st
   await db.programs.update(p.id, next ? { currentPos: { week: next.week, dayNo: next.dayNo } } : { active: false })
 }
 
+/**
+ * A planned day whose date has passed counts as done when something was logged on that date, even if "Finish workout"
+ * was never pressed (for example the app was left mid-workout). Moves the plan forward past such days.
+ */
+export async function reconcileProgram(db: GymDb, profileId: string, today: string): Promise<void> {
+  for (let guard = 0; guard < 60; guard++) {
+    const p = await activeProgram(db, profileId)
+    const d = p && currentDay(p)
+    if (!p || !d) return
+    const date = dayDate(p, d)
+    if (date >= today) return
+    const [sets, cardio] = await Promise.all([
+      db.sets.where('[profileId+date]').equals([profileId, date]).count(),
+      db.cardio.where('[profileId+date]').equals([profileId, date]).count(),
+    ])
+    if (sets + cardio === 0) return
+    await advanceProgram(db, profileId, d.routineId)
+  }
+}
+
 export async function stopProgram(db: GymDb, id: string): Promise<void> {
   await db.programs.update(id, { active: false })
 }

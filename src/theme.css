@@ -996,3 +996,8 @@ html[data-theme='light'] .empty-ok { color: #15803d; }
 .find-box input { width: 100%; box-sizing: border-box; }
 .exercise-picker { grid-template-columns: minmax(0, 1fr); }
 .find-box { grid-column: 1 / -1; }
+/* headings must read stronger than body text: same white, bigger, bolder (h3 was grey and only 1px larger) */
+h3 { font-size: 1.125rem; font-weight: 800; color: var(--text); }
+.part-head { font-size: 0.9375rem; font-weight: 800; color: var(--text); letter-spacing: .05em; }
+.gym .card > h3 { color: var(--text); }
+summary { font-weight: 700; }

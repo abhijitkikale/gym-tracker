@@ -4,7 +4,7 @@ import { listRoutines } from '../db/routineRepo'
 import { listSessions } from '../db/sessionRepo'
 import type { Profile, Program, Routine } from '../db/types'
 import { toDateKey } from '../lib/dateKey'
-import { activeProgram, currentRoutineId } from '../db/programRepo'
+import { activeProgram, currentRoutineId, reconcileProgram } from '../db/programRepo'
 import { ExerciseInfoFor } from './ExerciseInfo'
 import { loadLibrary } from '../lib/library'
 import type { LibraryExercise } from '../data/libraryTypes'
@@ -34,6 +34,7 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
   const [program, setProgram] = useState<Program | undefined>()
   const [allRoutines, setAllRoutines] = useState<Routine[]>([])
   const [tick, setTick] = useState(0)
+  const [finishedToday, setFinishedToday] = useState(false)
   const [lib, setLib] = useState<LibraryExercise[]>([])
   useEffect(() => {
     let on = true
@@ -47,9 +48,12 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
   useEffect(() => {
     let cancelled = false
     const today = toDateKey(new Date())
-    Promise.all([trainedDates(db, profile.id), listRoutines(db, profile.id), listSessions(db, profile.id), activeProgram(db, profile.id)])
+    reconcileProgram(db, profile.id, today)
+      .catch(() => {})
+      .then(() => Promise.all([trainedDates(db, profile.id), listRoutines(db, profile.id), listSessions(db, profile.id), activeProgram(db, profile.id)]))
       .then(([dates, routines, sessions, program]) => {
         if (cancelled) return
+        setFinishedToday(sessions.some((x) => x.date === today && !!x.endedAt))
         setWeek(weekRow(dates, today))
         setStreak(weeksInARow(dates, today, target))
         setProgram(program)
@@ -83,7 +87,7 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
       </section>
       <section className="card" aria-label="Today's workout">
         <h2>Today&apos;s workout</h2>
-        {workedOut && next ? (
+        {finishedToday && next ? (
           <>
             <p className="empty empty-ok">Today&apos;s workout is done. No exercises left today.</p>
             <p className="muted">
@@ -120,8 +124,9 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
                 {all ? 'Show less' : `Show ${next.items.length - 3} more`}
               </button>
             )}
+            {workedOut && <p className="muted">Workout in progress. Tap Continue when you are ready, then Finish workout at the end.</p>}
             <button type="button" className="primary" onClick={() => onStart(next.id)}>
-              Start workout
+              {workedOut ? 'Continue workout' : 'Start workout'}
             </button>
           </>
         ) : (
@@ -135,10 +140,10 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
           </>
         )}
         {program && <ProgramSchedule db={db} program={program} routines={allRoutines} onChanged={() => setTick((t) => t + 1)} />}
-        {workedOut !== undefined && !(workedOut && next) && (
+        {workedOut !== undefined && !(finishedToday && next) && (
           <p className={workedOut ? 'empty empty-ok' : 'empty'}>{workedOut ? 'Workout logged today.' : 'No workout logged today.'}</p>
         )}
-        {onFree && !(workedOut && next) && (
+        {onFree && !(finishedToday && next) && (
           <button type="button" onClick={onFree}>
             Log a free workout
           </button>

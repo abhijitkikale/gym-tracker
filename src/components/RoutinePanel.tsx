@@ -6,9 +6,10 @@ import { advanceProgram } from '../db/programRepo'
 import { finishSession, startSession } from '../db/sessionRepo'
 import type { CardioEntry, Exercise, Profile, Routine, Session, SetEntry } from '../db/types'
 import type { LibraryExercise } from '../data/libraryTypes'
-import { loadLibrary, searchLibrary } from '../lib/library'
+import { isCardioLike, loadLibrary, searchLibrary } from '../lib/library'
 import { parsePositive } from '../lib/validate'
 import { progressionHint } from '../lib/plates'
+import AddExercisePanel from './AddExercisePanel'
 import ExerciseInfo from './ExerciseInfo'
 import MissingExercise from './MissingExercise'
 import { usePersisted } from '../lib/persist'
@@ -45,6 +46,9 @@ interface Summary {
   records: (NewRecord & { name: string })[]
 }
 
+/** Routine id of the made-up routine behind a free workout: no planned exercises, the person adds their own. */
+export const FREE_ROUTINE = 'free'
+
 const r1 = (n: number) => Math.round(n * 10) / 10
 
 /** The routine's exercise list with progress, and the finish summary. */
@@ -75,12 +79,13 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const r = (await db.routines.get(routineId)) ?? null
+      const now = new Date().toISOString()
+      const r = routineId === FREE_ROUTINE ? ({ id: FREE_ROUTINE, profileId: profile.id, name: 'Free workout', items: [], createdAt: now, updatedAt: now } as Routine) : ((await db.routines.get(routineId)) ?? null)
       if (cancelled) return
       setRoutine(r)
       if (!r) return
       const resolved = await resolveRoutineItems(db, r, await loadLibrary())
-      const s = await startSession(db, profile.id, date, r.id, r.name)
+      const s = r.id === FREE_ROUTINE ? ({ id: '', profileId: profile.id, date, startedAt: now } as Session) : await startSession(db, profile.id, date, r.id, r.name)
       if (cancelled) return
       const found: Record<number, string> = {}
       for (const [i, it] of resolved.entries()) {
@@ -102,7 +107,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
       setHints(found)
       setItems(resolved)
       setSession(s)
-      onSession?.(s.id)
+      if (s.id) onSession?.(s.id)
       onExercisesChanged?.()
     })().catch(() => {})
     return () => {
@@ -117,7 +122,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
 
   const doneFor = (exerciseId?: string) => (exerciseId ? sets.filter((s) => s.exerciseId === exerciseId && !s.warmup).length : 0)
   const loggedFor = (exerciseId: string) => sets.filter((s) => s.exerciseId === exerciseId).sort((x, y) => x.setNo - y.setNo)
-  const allItems = [...items, ...extra]
+  const allItems = [...extra, ...items]
   const hidden = (it: ResolvedItem) => !!it.exercise && skipped.includes(it.exercise.id) && loggedFor(it.exercise.id).length === 0
 
   /** Warm-up and drop set flags for an exercise: what the person chose today, else what the plan says. */
@@ -133,7 +138,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
   }
   const extrasOf = (it: ResolvedItem, row: number) => {
     const k = planOf(it).kindOf(row)
-    return { ...(session ? { sessionId: session.id } : {}), ...(k === 'warmup' ? { warmup: true } : {}), ...(k === 'drop' ? { note: 'drop set' } : {}) }
+    return { ...(session?.id ? { sessionId: session.id } : {}), ...(k === 'warmup' ? { warmup: true } : {}), ...(k === 'drop' ? { note: 'drop set' } : {}) }
   }
 
   /** Weight and reps shown for a row: what was typed, else the same set last time, else blank weight and the low end of the rep range. */
@@ -193,7 +198,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
     onChanged?.()
   }
   const addMissing = async (row: Exercise) => {
-    setExtra((x) => (allItems.some((i) => i.exercise?.id === row.id) ? x : [...x, { item: { name: row.name, sets: 3, repsMin: 8, repsMax: 12 }, exercise: row, name: row.name }]))
+    setExtra((x) => (allItems.some((i) => i.exercise?.id === row.id) ? x : [{ item: { name: row.name, sets: 3, repsMin: 8, repsMax: 12 }, exercise: row, name: row.name }, ...x]))
     setMissing(false)
     onExercisesChanged?.()
   }
@@ -223,7 +228,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
     const row = await ensureExerciseForLib(db, e)
     const l = (await lastTime(db, profile.id, row.id, date))?.filter((x) => !x.warmup)
     if (l?.length) setLast((m) => ({ ...m, [row.id]: l }))
-    setExtra((x) => (allItems.some((i) => i.exercise?.id === row.id) ? x : [...x, { item: { libId: e.libId, name: e.name, sets: 3, repsMin: 8, repsMax: 12 }, exercise: row, name: row.name }]))
+    setExtra((x) => (allItems.some((i) => i.exercise?.id === row.id) ? x : [{ item: { libId: e.libId, name: e.name, sets: isCardioLike(e) ? 1 : 3, repsMin: isCardioLike(e) ? 20 : 8, repsMax: isCardioLike(e) ? 20 : 12 }, exercise: row, name: row.name }, ...x]))
     setSkipped((sk) => sk.filter((x) => x !== row.id))
     setQ('')
     onExercisesChanged?.()
@@ -231,7 +236,8 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
 
   const finish = async () => {
     if (!session) return
-    await finishSession(db, session.id)
+    const real = session.id ? session : await startSession(db, profile.id, date, undefined, 'Free workout')
+    await finishSession(db, real.id)
     await advanceProgram(db, profile.id, routineId)
     const ids = items.map((i) => i.exercise?.id).filter((x): x is string => !!x)
     const mine = sets.filter((s) => ids.includes(s.exerciseId))
@@ -303,6 +309,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
           {error}
         </p>
       )}
+      <AddExercisePanel db={db} lib={lib} onAdd={(e) => void addExtra(e)} onCreated={(row) => void addMissing(row)} />
       {allItems.map((it, i) => {
         const id = it.exercise?.id
         if (hidden(it)) {
@@ -459,25 +466,17 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
           </div>
         )
       })}
-      <label className="wide">
-        Add another exercise today
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Start typing the name" autoComplete="off" aria-autocomplete="list" />
-      </label>
-      {q.trim() && results.length === 0 && <p className="muted hint">No match for that name.</p>}
-      <button type="button" className="link-btn" onClick={() => setMissing((v) => !v)}>
-        Can&apos;t find it? Add your own exercise
-      </button>
-      {missing && <MissingExercise db={db} lib={lib} initialName={q} onCreated={(e) => void addMissing(e)} />}
-      <ul className={results.length ? 'sheet-list suggest-list' : 'sheet-list'}>
-        {results.map((e) => (
-          <li key={e.libId} className="pick-row">
-            <button type="button" className="lib-row" aria-label={`Add ${e.name} to today`} onClick={() => void addExtra(e)}>
-              <span>{e.name}</span>
-            </button>
-            <ExerciseInfo e={e} db={db} />
-          </li>
-        ))}
-      </ul>
+      {(() => {
+        const live = allItems.filter((it) => it.exercise && !hidden(it))
+        const done =
+          live.length > 0 &&
+          live.every((it) => {
+            const xid = it.exercise!.id
+            if (it.exercise!.group === 'cardio' && !weighted.includes(xid)) return cardio.some((c) => c.exerciseId === xid)
+            return doneFor(xid) >= planOf(it).target
+          })
+        return done ? <p className="empty empty-ok">All exercises are done. Tap Finish workout to close the day.</p> : null
+      })()}
       <button type="button" className="primary" onClick={finish}>
         Finish workout
       </button>

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { openDb } from './db'
-import { activeProgram, advanceProgram, currentRoutineId, dayDate, dayOn, missedDay, restartProgramOn, shiftProgram, skipCurrentDay, startProgram, stopProgram, swapWithDay } from './programRepo'
+import { activeProgram, advanceProgram, currentRoutineId, dayDate, dayOn, missedDay, reconcileProgram, restartProgramOn, shiftProgram, skipCurrentDay, startProgram, stopProgram, swapWithDay } from './programRepo'
 
 let n = 0
 const fresh = () => openDb(`t-prog-${Date.now()}-${n++}`)
@@ -75,4 +75,15 @@ test('an older program without dates gets them from its start date', async () =>
   const p = await startProgram(db, 'p1', 'ppl-3', 1, { startDate: '2026-12-14' })
   const old = { ...p, days: p.days.map(({ date: _d, ...rest }) => rest) }
   expect(dayDate(old, old.days[1])).toBe('2026-12-16')
+})
+
+test('a past planned day with sets logged counts as done even if Finish was never pressed', async () => {
+  const db = fresh()
+  const p = await startProgram(db, 'p1', 'ppl-3', 1, { startDate: '2026-12-14' })
+  await reconcileProgram(db, 'p1', '2026-12-15')
+  expect((await activeProgram(db, 'p1'))?.currentPos).toEqual({ week: 1, dayNo: 1 })
+  await db.sets.add({ id: 's1', profileId: 'p1', date: '2026-12-14', exerciseId: 'x', setNo: 1, weightKg: 10, reps: 5 } as never)
+  await reconcileProgram(db, 'p1', '2026-12-15')
+  expect((await activeProgram(db, 'p1'))?.currentPos).toEqual({ week: 1, dayNo: 2 })
+  expect(p.days.length).toBe(3)
 })
