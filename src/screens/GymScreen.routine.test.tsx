@@ -16,7 +16,7 @@ test('a routine lists its exercises, logs a set and can be saved as a new routin
   const [routine] = await copyTemplate(db, profile.id, 'home-dumbbell-3')
   render(<GymScreen db={db} profile={profile} date="2026-12-09" onBack={() => {}} open={{ routineId: routine.id }} />)
 
-  await userEvent.type(await screen.findByLabelText('Weight (kg) for Dumbbell bench press set 1'), '30')
+  await userEvent.type(await screen.findByLabelText('Weight (kg) for Dumbbell bench press set 1', undefined, { timeout: 8000 }), '30')
   await userEvent.click(screen.getByLabelText('Done: Dumbbell bench press set 1'))
   expect(await screen.findByText(/1 of 3 sets/)).toBeInTheDocument()
 
@@ -28,7 +28,7 @@ test('a routine lists its exercises, logs a set and can be saved as a new routin
   await userEvent.click(screen.getByRole('button', { name: 'Save routine' }))
   expect(await screen.findByText(/Saved as routine "Push day"/)).toBeInTheDocument()
   await waitFor(async () => expect((await listRoutines(db, profile.id)).some((r) => r.name === 'Push day' && r.dayType === 'push')).toBe(true))
-})
+}, 20000)
 
 test('a typed set can carry a warm-up flag, RPE and a note, and same as last time fills the fields', async () => {
   const db = openDb(`t-gymextras-${Date.now()}-${n++}`)

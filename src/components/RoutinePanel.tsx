@@ -12,7 +12,7 @@ import { progressionHint } from '../lib/plates'
 import AddExercisePanel from './AddExercisePanel'
 import ExerciseInfo from './ExerciseInfo'
 import MissingExercise from './MissingExercise'
-import { usePersisted } from '../lib/persist'
+import { clearDraft, usePersisted } from '../lib/persist'
 import { libImageUrls } from '../lib/libImages'
 import ExerciseLinks from './ExerciseLinks'
 import { addCardio, addSet, deleteSet, lastTime } from '../db/workoutRepo'
@@ -37,6 +37,8 @@ interface Props {
   onSession?: (sessionId: string) => void
   /** Called after exercise rows were created, so the Gym screen can refresh its list. */
   onExercisesChanged?: () => void
+  /** Called after the workout was discarded, so the screen can leave it. */
+  onDiscarded?: () => void
 }
 
 interface Summary {
@@ -52,7 +54,7 @@ export const FREE_ROUTINE = 'free'
 const r1 = (n: number) => Math.round(n * 10) / 10
 
 /** The routine's exercise list with progress, and the finish summary. */
-export default function RoutinePanel({ db, profile, routineId, date, sets, cardio = [], onChanged, onChangeRoutine, onSession, onExercisesChanged }: Props) {
+export default function RoutinePanel({ db, profile, routineId, date, sets, cardio = [], onChanged, onChangeRoutine, onSession, onExercisesChanged, onDiscarded }: Props) {
   const [routine, setRoutine] = useState<Routine | null | undefined>(undefined)
   const [items, setItems] = useState<ResolvedItem[]>([])
   const [session, setSession] = useState<Session | null>(null)
@@ -72,6 +74,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
   const [error, setError] = useState('')
   const [mins, setMins] = usePersisted<Record<string, string>>(`${dk}.mins`, {})
   const [missing, setMissing] = useState(false)
+  const [confirm, setConfirm] = useState<'finish' | 'discard' | null>(null)
   /** Cardio exercises the person wants to log with weights (for example kettlebell work). */
   const [weighted, setWeighted] = usePersisted<string[]>(`${dk}.weighted`, [])
   const unit = profile.weightUnit
@@ -232,6 +235,22 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
     setSkipped((sk) => sk.filter((x) => x !== row.id))
     setQ('')
     onExercisesChanged?.()
+  }
+
+  /** Throws away what was logged today for this workout's exercises, and the open session. */
+  const discard = async () => {
+    const ids = new Set(allItems.map((i) => i.exercise?.id).filter((x): x is string => !!x))
+    for (const st of sets) if (ids.has(st.exerciseId)) await db.sets.delete(st.id)
+    for (const c of cardio) if (ids.has(c.exerciseId)) await db.cardio.delete(c.id)
+    if (session?.id) await db.sessions.delete(session.id)
+    for (const k of ['drafts', 'delta', 'skipped', 'extra', 'special', 'mins', 'weighted']) clearDraft(`${dk}.${k}`)
+    setConfirm(null)
+    setExtra([])
+    setSkipped([])
+    setDrafts({})
+    setWeighted([])
+    onChanged?.()
+    onDiscarded?.()
   }
 
   const finish = async () => {
@@ -477,9 +496,42 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
           })
         return done ? <p className="empty empty-ok">All exercises are done. Tap Finish workout to close the day.</p> : null
       })()}
-      <button type="button" className="primary" onClick={finish}>
-        Finish workout
-      </button>
+      {confirm === 'finish' ? (
+        <div className="confirm-box" role="alertdialog" aria-label="Finish workout?">
+          <p>
+            <strong>Finish today&apos;s workout?</strong> You will see your summary and cannot add sets to it afterwards.
+          </p>
+          <button type="button" className="primary" onClick={() => { setConfirm(null); void finish() }}>
+            Yes, finish
+          </button>
+          <button type="button" onClick={() => setConfirm(null)}>
+            Keep going
+          </button>
+        </div>
+      ) : confirm === 'discard' ? (
+        <div className="confirm-box" role="alertdialog" aria-label="Discard workout?">
+          <p>
+            <strong>Discard this workout?</strong> Everything you logged in it today will be deleted. This cannot be undone.
+          </p>
+          <button type="button" className="danger" onClick={() => void discard()}>
+            Yes, discard
+          </button>
+          <button type="button" className="primary" onClick={() => setConfirm(null)}>
+            Keep it
+          </button>
+        </div>
+      ) : (
+        <>
+          <button type="button" className="primary" onClick={() => setConfirm('finish')}>
+            Finish workout
+          </button>
+          <p className="discard-row">
+            <button type="button" className="text-link discard-btn" onClick={() => setConfirm('discard')}>
+              Discard workout
+            </button>
+          </p>
+        </>
+      )}
     </section>
   )
 }

@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { PrivacyScreen, privacyAccepted } from './components/PrivacyNotice'
 import Splash from './components/Splash'
 import TabBar, { type TabId } from './components/TabBar'
-import { shouldRemindBackup } from './db/backup'
+import { backupMessage, describeLastBackup, shareBackup, shouldRemindBackup } from './db/backup'
 import { openDb, type GymDb } from './db/db'
 import { prepareExercises } from './db/exerciseRepo'
 import { applyUpdate, useUpdateAvailable } from './lib/updater'
-import { getActiveProfile } from './db/profileRepo'
+import { getActiveProfile, updateProfile } from './db/profileRepo'
 import type { Profile } from './db/types'
 import type { GymOpen } from './lib/gymOpen'
 import CalendarScreen from './screens/CalendarScreen'
@@ -56,7 +56,37 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
   const [reloadKey, setReloadKey] = useState(0)
   const [gymOpts, setGymOpts] = useState<GymOpen>(resume?.routineId ? { routineId: resume.routineId } : {})
   const lastSaved = useRef(Date.now())
-  const [reminderHidden, setReminderHidden] = useState(false)
+  const ASKED_KEY = 'gym.backupAsked'
+  const [reminderHidden, setReminderHidden] = useState(() => {
+    try {
+      return localStorage.getItem(ASKED_KEY) === toDateKey(new Date())
+    } catch {
+      return false
+    }
+  })
+  const [backupMsg, setBackupMsg] = useState('')
+  const hideReminderToday = () => {
+    try {
+      localStorage.setItem(ASKED_KEY, toDateKey(new Date()))
+    } catch {
+      // private mode: it will simply ask again next launch
+    }
+    setReminderHidden(true)
+  }
+  const backUpNow = async () => {
+    try {
+      const r = await shareBackup(db)
+      if (r.method === 'cancelled') {
+        setBackupMsg(backupMessage(r))
+        return
+      }
+      const p = await updateProfile(db, { lastBackupAt: new Date().toISOString() })
+      setProfile(p)
+      setBackupMsg(`Backup saved. ${backupMessage(r)}`)
+    } catch {
+      setBackupMsg('Could not back up. Open More, then Settings, and try Back up there.')
+    }
+  }
   const [wizardUp, setWizardUp] = useState(false)
   // First open in the browser (not yet installed): offer the home-screen install once.
   const [installUp, setInstallUp] = useState(() => wizard && !installAsked() && currentInstallKind(false) !== 'installed')
@@ -219,22 +249,16 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
   return (
     <>
       <div className="app-bg" data-bg={bgKind} aria-hidden="true" />
-      {!splashUp && !privacyUp && profile && !reminderHidden && shouldRemindBackup(profile.lastBackupAt, new Date(), 14, firstSeenMs()) && (
+      {!splashUp && !privacyUp && profile && !reminderHidden && (backupMsg !== '' || shouldRemindBackup(profile.lastBackupAt, new Date(), 1, firstSeenMs())) && (
         <div role="region" aria-label="Backup reminder" className="card backup-banner">
-          <span>It has been a while since your last backup.</span>{' '}
-          <button
-            type="button"
-            onClick={() => {
-              setMoreView('settings')
-              setMoreKey((k) => k + 1)
-              setGymDate(null)
-              setTab('more')
-            }}
-          >
-            Back up now
-          </button>{' '}
-          <button type="button" onClick={() => setReminderHidden(true)}>
-            Later
+          <span>{backupMsg || `Daily reminder: back up your workouts so nothing is lost. Last backup: ${describeLastBackup(profile.lastBackupAt)}.`}</span>{' '}
+          {!backupMsg.startsWith('Backup saved') && (
+            <button type="button" className="primary" onClick={() => void backUpNow()}>
+              Back up now
+            </button>
+          )}{' '}
+          <button type="button" onClick={hideReminderToday}>
+            {backupMsg.startsWith('Backup saved') ? 'Close' : 'Later'}
           </button>
         </div>
       )}

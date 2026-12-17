@@ -46,3 +46,17 @@ describe('library', () => {
     }
   })
 })
+
+describe('smart search', () => {
+  const mk = (name: string, aliases: string[] = []) => ({ libId: name, name, group: 'chest', equipment: 'barbell', category: 'strength', level: 'beginner', primary: ['chest'], secondary: [], steps: [], tips: [], mistakes: [], aliases, riskTags: [] }) as never
+  const lib = [mk('Flat barbell bench press'), mk('Incline dumbbell press'), mk('Push-Ups'), mk('Barbell curl')]
+  test('words in any order, plurals, short forms and small typos', () => {
+    expect(searchLibrary(lib, 'bench press flat')[0].name).toBe('Flat barbell bench press')
+    expect(searchLibrary(lib, 'flat bench press')[0].name).toBe('Flat barbell bench press')
+    expect(searchLibrary(lib, 'pushup')[0].name).toBe('Push-Ups')
+    expect(searchLibrary(lib, 'db press')[0].name).toBe('Incline dumbbell press')
+    expect(searchLibrary(lib, 'barbel curll')[0].name).toBe('Barbell curl')
+    expect(searchLibrary(lib, 'squat')).toHaveLength(0)
+    expect(searchLibrary([mk('Barbell bench press - medium grip'), mk('Incline bench press')], 'press bench flat').map((e) => e.name)).toEqual(['Barbell bench press - medium grip'])
+  })
+})

@@ -1001,3 +1001,18 @@ h3 { font-size: 1.125rem; font-weight: 800; color: var(--text); }
 .part-head { font-size: 0.9375rem; font-weight: 800; color: var(--text); letter-spacing: .05em; }
 .gym .card > h3 { color: var(--text); }
 summary { font-weight: 700; }
+/* exercise rows look like buttons: bordered, raised, with a + on the right; the ? sits beside them, not below */
+.suggest-list li, .sheet-list li.pick-row { display: flex !important; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+.pick-row > :first-child { flex: 1 1 0; min-width: 0; }
+button.lib-row { width: 100%; min-height: 52px; padding: 8px 14px; text-align: left; justify-content: flex-start; background: var(--card-3); border: 1px solid var(--border-hi); border-radius: 12px; font-weight: 600; font-size: 1rem; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset; }
+button.lib-row::after { content: '+'; margin-left: auto; padding-left: 10px; font-size: 1.5rem; line-height: 1; font-weight: 700; color: var(--red-hi); }
+button.lib-row:active { background: var(--card-2); transform: scale(0.985); }
+.pick-row > .info-btn { flex: none; min-width: 52px; min-height: 52px; padding: 0; border-radius: 12px; align-self: stretch; }
+.add-mark { margin-left: auto; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.suggest-list { padding: 6px; }
+.confirm-box { border: 2px solid var(--red); border-radius: 14px; padding: 12px; margin-top: 12px; background: rgba(229, 36, 43, 0.1); display: grid; gap: 8px; }
+button.danger { background: #7a1015; border-color: var(--red); color: #fff; font-weight: 700; }
+.discard-row { text-align: center; margin: 14px 0 0; }
+.discard-btn { font-size: 0.8125rem; min-height: 0; padding: 4px 8px; color: var(--muted); background: transparent; border: 0; text-decoration: underline; }
+.or-sep { text-align: center; margin: 8px 0; font-weight: 800; letter-spacing: .2em; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+.or-sep::before, .or-sep::after { content: ''; flex: 1; height: 1px; background: var(--border-hi); }

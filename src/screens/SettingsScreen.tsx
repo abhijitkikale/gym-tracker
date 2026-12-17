@@ -1,7 +1,7 @@
 import { sentence } from '../lib/text'
 import { useEffect, useState } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { BackupError, exportAll, importAll, parseBackup, resetAll } from '../db/backup'
+import { BackupError, backupMessage, describeLastBackup, importAll, parseBackup, resetAll, shareBackup } from '../db/backup'
 import type { GymDb } from '../db/db'
 import { updateProfile } from '../db/profileRepo'
 import { loadSampleData, removeSampleData } from '../db/sampleData'
@@ -155,26 +155,14 @@ export default function SettingsScreen({
     setError('')
     setMessage('')
     try {
-      const file = await exportAll(db)
-      const blob = new Blob([JSON.stringify(file)], { type: 'application/json' })
-      const fileName = `gym-backup-${toDateKey(new Date())}.json`
-      const shareFile = new File([blob], fileName, { type: 'application/json' })
-      if (navigator.canShare?.({ files: [shareFile] }) && navigator.share) {
-        await navigator.share({ files: [shareFile], title: 'Gym backup' })
-      } else {
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = fileName
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-        // Safari can cancel a download whose URL is revoked straight away.
-        setTimeout(() => URL.revokeObjectURL(url), 30_000)
+      const r = await shareBackup(db)
+      if (r.method === 'cancelled') {
+        setMessage(backupMessage(r))
+        return
       }
       const p = await updateProfile(db, { lastBackupAt: new Date().toISOString() })
       onSaved?.(p)
-      setMessage('Backup exported.')
+      setMessage(backupMessage(r))
     } catch {
       setError('Could not export the backup.')
     }
@@ -381,8 +369,12 @@ export default function SettingsScreen({
         </button>
       </p>
       <h2>Backup</h2>
-      <button type="button" onClick={exportBackup}>
-        Export backup
+      <p>
+        <strong>Last backup:</strong> <span data-testid="last-backup">{describeLastBackup(profile.lastBackupAt)}</span>
+      </p>
+      <p className="muted">The backup is one file with all your data (workouts, food, body, routines). Back up opens your phone's share window: choose Drive, Files, email or another place. Without a share window it goes to the Downloads folder.</p>
+      <button type="button" className="primary" onClick={exportBackup}>
+        Back up now
       </button>
       <div>
         <label>

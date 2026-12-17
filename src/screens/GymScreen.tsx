@@ -490,13 +490,14 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
 
   /** Tick adds an exercise to today's list and opens it for logging; ticking again removes it (unless sets are logged). */
   const toggleToday = (id: string, forceAdd = false) => {
+    // Functional updates: two quick ticks must not overwrite each other.
     if (planIds.includes(id) && !forceAdd) {
       if (sets.some((s) => s.exerciseId === id)) return selectExercise(id)
-      setPlanIds(planIds.filter((i) => i !== id))
+      setPlanIds((p) => p.filter((i) => i !== id))
       if (exerciseId === id) setExerciseId('')
       return
     }
-    setPlanIds(planIds.includes(id) ? planIds : [...planIds, id])
+    setPlanIds((p) => (p.includes(id) ? p : [...p, id]))
     selectExercise(id)
   }
   const todays = useMemo(() => {
@@ -556,6 +557,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
           onChanged={() => void reload()}
           onChangeRoutine={setRoutineId}
           onSession={setSessionId}
+          onDiscarded={() => void reload().then(onBack)}
           onExercisesChanged={refreshExercises}
         />
       )}
@@ -570,6 +572,7 @@ export default function GymScreen({ db, profile, date, onBack, onOpenWalk, engin
           sets={sets}
           onChanged={() => void reload()}
           onExercisesChanged={refreshExercises}
+          onDiscarded={() => void reload().then(onBack)}
         />
       )}
 

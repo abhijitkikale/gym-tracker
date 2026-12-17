@@ -37,17 +37,33 @@ test('More tab opens Body sizes and Back returns', async () => {
 
 test('backup reminder shows when never backed up, Later hides it', async () => {
   localStorage.setItem('gym.firstSeen', String(Date.now() - 5 * 86_400_000))
+  localStorage.removeItem('gym.backupAsked')
   render(<App db={new GymDb(`t-${newId()}`)} />)
   expect(await screen.findByRole('region', { name: 'Backup reminder' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Later' }))
   expect(screen.queryByRole('region', { name: 'Backup reminder' })).not.toBeInTheDocument()
 })
 
-test('Back up now opens Settings', async () => {
+test('Back up now in the daily reminder makes the backup itself', async () => {
   localStorage.setItem('gym.firstSeen', String(Date.now() - 5 * 86_400_000))
+  localStorage.removeItem('gym.backupAsked')
+  const createObjectURL = vi.fn(() => 'blob:x')
+  Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() })
   render(<App db={new GymDb(`t-${newId()}`)} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Back up now' }))
-  expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+  expect(await screen.findByText(/Backup saved|Could not/)).toHaveTextContent(/Backup saved/)
+  expect(createObjectURL).toHaveBeenCalled()
+})
+
+test('Later hides the reminder for the rest of the day', async () => {
+  localStorage.setItem('gym.firstSeen', String(Date.now() - 5 * 86_400_000))
+  localStorage.removeItem('gym.backupAsked')
+  const first = render(<App db={new GymDb(`t-${newId()}`)} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Later' }))
+  first.unmount()
+  render(<App db={new GymDb(`t-${newId()}`)} />)
+  await screen.findByRole('button', { name: 'Start a walk' })
+  expect(screen.queryByRole('region', { name: 'Backup reminder' })).not.toBeInTheDocument()
 })
 
 test('Start a walk on Today opens the tracker and Back returns to Today', async () => {

@@ -111,3 +111,53 @@ export function shouldRemindBackup(lastBackupAt: string | undefined, now: Date, 
   if (Number.isNaN(t)) return true
   return now.getTime() - t >= days * 86_400_000
 }
+
+export interface BackupResult {
+  method: 'share' | 'download' | 'cancelled'
+  fileName: string
+}
+
+/** What to tell the person about where the backup file went. */
+export function backupMessage(r: BackupResult): string {
+  if (r.method === 'cancelled') return 'Backup cancelled. Nothing was saved.'
+  if (r.method === 'share') return `Backup ${r.fileName} made. It is kept wherever you chose in the share window (Drive, Files, email ...).`
+  return `Backup saved to this phone's Downloads folder as ${r.fileName}. Copy it somewhere safe too.`
+}
+
+/** "17 Dec 2026, 10:02 (today)" or "never". */
+export function describeLastBackup(iso: string | undefined, now = new Date()): string {
+  const t = iso ? new Date(iso) : undefined
+  if (!t || Number.isNaN(t.getTime())) return 'never'
+  const days = Math.floor((now.getTime() - t.getTime()) / 86_400_000)
+  const when = t.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return `${when} (${days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`})`
+}
+
+/** Builds the backup file and hands it to the phone's share sheet (Drive, Files, email ...), or downloads it. Cancelling the share window saves nothing. */
+export async function shareBackup(db: GymDb): Promise<BackupResult> {
+  const file = await exportAll(db)
+  const blob = new Blob([JSON.stringify(file)], { type: 'application/json' })
+  const d = new Date()
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const fileName = `gym-backup-${key}.json`
+  const shareFile = new File([blob], fileName, { type: 'application/json' })
+  if (navigator.canShare?.({ files: [shareFile] }) && navigator.share) {
+    try {
+      await navigator.share({ files: [shareFile], title: 'Gym backup' })
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return { method: 'cancelled', fileName }
+      throw e
+    }
+    return { method: 'share', fileName }
+  }
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  // Safari can cancel a download whose URL is revoked straight away.
+  setTimeout(() => URL.revokeObjectURL(url), 30_000)
+  return { method: 'download', fileName }
+}

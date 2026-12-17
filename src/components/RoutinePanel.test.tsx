@@ -6,7 +6,7 @@ import { openDb } from '../db/db'
 import { getActiveProfile } from '../db/profileRepo'
 import { copyTemplate } from '../db/routineRepo'
 import { addSet, listSets } from '../db/workoutRepo'
-import { ensureExerciseForLib } from '../db/exerciseRepo'
+import { ensureExerciseForLib, seedExercises } from '../db/exerciseRepo'
 import library from '../data/library.json'
 import type { LibraryExercise } from '../data/libraryTypes'
 import { displayName } from '../lib/library'
@@ -123,6 +123,7 @@ test('shows done sets and a summary with a new record on finish', async () => {
   render(<RoutinePanel db={db} profile={profile} routineId={routine.id} date={TODAY} sets={sets} />)
   expect(await screen.findByText(/1 of 3 sets/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Finish workout' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Yes, finish' }))
   expect(await screen.findByText('Workout complete')).toBeInTheDocument()
   expect(screen.getByText('Sets: 1')).toBeInTheDocument()
   expect(screen.getByText(/Dumbbell Bench Press: best weight 25 kg/i)).toBeInTheDocument()
@@ -172,7 +173,26 @@ test('free workout: one search box, a new exercise comes first with 3 standard s
   const first = document.querySelector('.ws-item')!
   expect(first.getAttribute('aria-label')).toMatch(/Preacher/i)
   await userEvent.click(screen.getByRole('button', { name: 'Finish workout' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Yes, finish' }))
   expect(await screen.findByText('Workout complete')).toBeInTheDocument()
   const ended = (await db.sessions.toArray()).filter((s) => s.endedAt)
   expect(ended).toHaveLength(1)
+})
+
+test('Discard workout asks first, then removes what was logged today', async () => {
+  const db = openDb(`t-discard-${Date.now()}`)
+  await seedExercises(db)
+  const profile = await getActiveProfile(db)
+  const bench = (await db.exercises.toArray()).find((e) => e.name === 'Flat barbell bench press')!
+  const { addSet } = await import('../db/workoutRepo')
+  await addSet(db, profile.id, '2026-12-10', bench.id, 60, 8)
+  const onDiscarded = vi.fn()
+  const Wrapper = () => <RoutinePanel db={db} profile={profile} routineId="free" date="2026-12-10" sets={[]} onDiscarded={onDiscarded} />
+  render(<Wrapper />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Discard workout' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Keep it' }))
+  expect(onDiscarded).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: 'Discard workout' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Yes, discard' }))
+  await waitFor(() => expect(onDiscarded).toHaveBeenCalled())
 })

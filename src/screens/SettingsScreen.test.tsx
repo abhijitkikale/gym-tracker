@@ -75,8 +75,8 @@ test('export downloads a .json file and records lastBackupAt', async () => {
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     name = this.download
   })
-  await userEvent.click(screen.getByRole('button', { name: 'Export backup' }))
-  await screen.findByText('Backup exported.')
+  await userEvent.click(screen.getByRole('button', { name: 'Back up now' }))
+  await screen.findByText(/Downloads folder as gym-backup-/)
   expect((await stored(db)).lastBackupAt).toBeTruthy()
   expect(name).toMatch(/^gym-backup-\d{4}-\d{2}-\d{2}\.json$/)
   expect(create).toHaveBeenCalledTimes(1)
