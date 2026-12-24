@@ -22,7 +22,7 @@ test('needs a name, then builds routines and an active program', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Next' }))
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   await userEvent.type(screen.getByLabelText('Plan name'), 'Summer plan')
-  await userEvent.selectOptions(screen.getByLabelText('Training days per week'), '2')
+  await userEvent.click(screen.getByRole('button', { name: 'Fri' }))
   await userEvent.click(screen.getByRole('button', { name: 'Next' }))
   expect(screen.getByRole('heading', { name: 'What is each day?' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Next' }))

@@ -75,6 +75,8 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
   const [mins, setMins] = usePersisted<Record<string, string>>(`${dk}.mins`, {})
   const [missing, setMissing] = useState(false)
   const [confirm, setConfirm] = useState<'finish' | 'discard' | null>(null)
+  /** Exercises the person closed with "Finish exercise": they move below the unfinished ones. */
+  const [finished, setFinished] = usePersisted<string[]>(`${dk}.finished`, [])
   /** Cardio exercises the person wants to log with weights (for example kettlebell work). */
   const [weighted, setWeighted] = usePersisted<string[]>(`${dk}.weighted`, [])
   const unit = profile.weightUnit
@@ -120,6 +122,26 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [db, profile.id, routineId, date])
 
+  // Added exercises (also after a reload) need last time's weights too, not only the routine's own.
+  const onScreen = [...extra, ...items].map((i) => i.exercise?.id).filter(Boolean).join(',')
+  useEffect(() => {
+    let cancelled = false
+    for (const id of onScreen.split(',').filter(Boolean)) {
+      if (last[id]) continue
+      lastTime(db, profile.id, id, date)
+        .then((rows) => {
+          const l = rows?.filter((x) => !x.warmup)
+          if (l?.length && !cancelled) setLast((m) => ({ ...m, [id]: l }))
+        })
+        .catch(() => {})
+    }
+    return () => {
+      cancelled = true
+    }
+    // `last` is only read to skip what is already loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db, profile.id, date, onScreen])
+
   if (routine === undefined) return null
   if (routine === null) return <p className="muted">That routine no longer exists. Pick an exercise below to log a workout.</p>
 
@@ -151,7 +173,9 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
     const l = last[id]
     const today = id ? loggedFor(id) : []
     // Same set last time; with no history, repeat the set just logged today.
-    const ref = l?.length ? l[Math.min(row, l.length - 1)] : today.length ? today[today.length - 1] : undefined
+    // A warm-up row does not count, so working set 1 gets last time's set 1.
+    const workRow = Math.max(0, row - (planOf(it).wu ? 1 : 0))
+    const ref = l?.length ? l[Math.min(workRow, l.length - 1)] : today.length ? today[today.length - 1] : undefined
     return {
       w: d.w ?? (ref ? String(kgToDisplay(ref.weightKg, unit)) : ''),
       r: d.r ?? (ref ? String(ref.reps) : String(it.item.repsMin)),
@@ -243,12 +267,13 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
     for (const st of sets) if (ids.has(st.exerciseId)) await db.sets.delete(st.id)
     for (const c of cardio) if (ids.has(c.exerciseId)) await db.cardio.delete(c.id)
     if (session?.id) await db.sessions.delete(session.id)
-    for (const k of ['drafts', 'delta', 'skipped', 'extra', 'special', 'mins', 'weighted']) clearDraft(`${dk}.${k}`)
+    for (const k of ['drafts', 'delta', 'skipped', 'extra', 'special', 'mins', 'weighted', 'finished']) clearDraft(`${dk}.${k}`)
     setConfirm(null)
     setExtra([])
     setSkipped([])
     setDrafts({})
     setWeighted([])
+    setFinished([])
     onChanged?.()
     onDiscarded?.()
   }
@@ -307,6 +332,9 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
   }
 
   const results = q.trim() ? searchLibrary(lib, q).slice(0, 6) : []
+  const isFinished = (it: ResolvedItem) => !!it.exercise && finished.includes(it.exercise.id)
+  // Unfinished exercises stay on top; finished ones move below, both in their own order.
+  const ordered = [...allItems.filter((it) => !isFinished(it)), ...allItems.filter(isFinished)]
   return (
     <section className="card workout-sheet" aria-label="Routine">
       <h2>{routine.name}</h2>
@@ -329,8 +357,23 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
         </p>
       )}
       <AddExercisePanel db={db} lib={lib} onAdd={(e) => void addExtra(e)} onCreated={(row) => void addMissing(row)} />
-      {allItems.map((it, i) => {
+      {ordered.map((it) => {
         const id = it.exercise?.id
+        const i = allItems.indexOf(it)
+        if (id && isFinished(it)) {
+          const c = cardio.find((x) => x.exerciseId === id)
+          const n = loggedFor(id).length
+          return (
+            <div key={`${it.name}-${i}`} className="ws-item ws-finished" role="group" aria-label={it.name}>
+              <span>
+                <strong>✓ {it.name}</strong> <span className="muted">{c && n === 0 ? `${c.minutes ?? 0} min` : `${n} ${n === 1 ? 'set' : 'sets'}`} done</span>
+              </span>
+              <button type="button" aria-label={`Reopen ${it.name}`} onClick={() => setFinished((f) => f.filter((x) => x !== id))}>
+                Reopen
+              </button>
+            </div>
+          )
+        }
         if (hidden(it)) {
           return (
             <div key={`${it.name}-${i}`} className="ws-item ws-skipped">
@@ -369,6 +412,11 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
                 </button>
               </div>
               <ExerciseHelp name={it.name} libId={it.exercise?.libId ?? it.item.libId} group={it.exercise?.group} videoUrl={it.exercise?.videoUrl} db={db} />
+              {doneC.length > 0 && (
+                <button type="button" className="ws-finish" aria-label={`Finish ${it.name}`} onClick={() => setFinished((f) => [...f, id])}>
+                  Finish exercise
+                </button>
+              )}
               {doneC.length === 0 && (
                 <div className="ws-actions">
                   <button type="button" className="ws-remove" aria-label={`Remove ${it.name} from today`} onClick={() => setSkipped((sk) => [...sk, id])}>
@@ -400,6 +448,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
               <p className="muted hint">This exercise could not be loaded. Log it with the exercise picker below.</p>
             ) : (
               <>
+                {(wu || dr) && <p className="muted hint">{[wu && 'W = warm-up set', dr && 'D = drop set'].filter(Boolean).join(' · ')}</p>}
                 <div className="ws-row ws-headrow" aria-hidden="true">
                   <span>Set</span>
                   <span>Weight ({unit})</span>
@@ -415,7 +464,7 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
                   const label = kind === 'warmup' ? 'W' : kind === 'drop' ? 'D' : String(row + 1 - (wu ? 1 : 0))
                   return (
                     <div key={row} className={`ws-row${done ? ' done' : ''}`}>
-                      <span className="ws-no" title={kind === 'warmup' ? 'Warm-up set' : kind === 'drop' ? 'Drop set' : undefined}>{label}</span>
+                      <span className={`ws-no${kind === 'work' ? '' : ` ws-kind ws-kind-${kind}`}`} title={kind === 'warmup' ? 'Warm-up set' : kind === 'drop' ? 'Drop set' : undefined}>{label}</span>
                       <input
                         inputMode="decimal"
                         aria-label={`Weight (${unit}) for ${it.name} set ${row + 1}`}
@@ -480,6 +529,11 @@ export default function RoutinePanel({ db, profile, routineId, date, sets, cardi
                     </button>
                   )}
                 </div>
+                {logged.length > 0 && (
+                  <button type="button" className="ws-finish" aria-label={`Finish ${it.name}`} onClick={() => setFinished((f) => [...f, id])}>
+                    Finish exercise
+                  </button>
+                )}
               </>
             )}
           </div>

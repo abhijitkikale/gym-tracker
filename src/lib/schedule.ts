@@ -36,3 +36,11 @@ export function plannedDate(start: string, week: number, dayNo: number, perWeek:
   const offs = OFFSETS[Math.min(7, Math.max(1, perWeek))]
   return addDays(start, (week - 1) * 7 + (offs[dayNo - 1] ?? dayNo - 1))
 }
+
+/** The first `count` dates, from `start` on, that fall on one of the training weekdays (0 = Sunday). */
+export function trainingDates(start: string, weekdays: number[], count: number): string[] {
+  const out: string[] = []
+  if (!weekdays.some((w) => w >= 0 && w <= 6)) return out
+  for (let d = start; out.length < count; d = addDays(d, 1)) if (weekdays.includes(parseKey(d).getDay())) out.push(d)
+  return out
+}

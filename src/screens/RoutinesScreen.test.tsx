@@ -25,7 +25,7 @@ test('copying a template adds its days to my routines', async () => {
 
 test('create a routine, add an exercise from the library and save it', async () => {
   const { db, profile } = await setup()
-  await userEvent.click(screen.getByRole('button', { name: 'Add a single day' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Build a day routine' }))
   await userEvent.clear(screen.getByLabelText('Routine name'))
   await userEvent.type(screen.getByLabelText('Routine name'), 'Arms')
   await userEvent.type(screen.getByLabelText('Find an exercise'), 'hammer curls')

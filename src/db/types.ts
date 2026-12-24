@@ -179,6 +179,8 @@ export interface Program {
   startedOn?: string
   /** Name of the trainer who set this plan, if any. */
   trainer?: string
+  /** Weekdays the person trains on (0 = Sunday). Older programs have none. */
+  weekdays?: number[]
   currentPos: { week: number; dayNo: number }
   active: boolean
   sample?: true

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import RoutineItemsEditor from '../components/RoutineItemsEditor'
+import WeekdayPicker from '../components/WeekdayPicker'
 import type { LibraryExercise } from '../data/libraryTypes'
 import type { GymDb } from '../db/db'
 import { updateProfile } from '../db/profileRepo'
@@ -31,7 +32,9 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
   const [step, setStep] = usePersisted('plan.step', 0) // 0 basics, 1 day types, 2..n+1 each day's exercises
   const [name, setName] = usePersisted('plan.name', profile.planName ?? '')
   const [weeks, setWeeks] = usePersisted('plan.weeks', 8)
-  const [perWeek, setPerWeek] = usePersisted('plan.perWeek', profile.daysPerWeek && profile.daysPerWeek >= 1 && profile.daysPerWeek <= 7 ? profile.daysPerWeek : 3)
+  const usual = profile.daysPerWeek && profile.daysPerWeek >= 1 && profile.daysPerWeek <= 7 ? profile.daysPerWeek : 3
+  const [weekdays, setWeekdays] = usePersisted<number[]>('plan.weekdays', [[1], [1, 4], [1, 3, 5], [1, 2, 4, 5], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6]][usual - 1])
+  const perWeek = weekdays.length
   const [startDate, setStartDate] = usePersisted('plan.startDate', toDateKey(new Date()))
   const [trainer, setTrainer] = usePersisted('plan.trainer', '')
   const [days, setDays] = usePersisted<Day[]>('plan.days', [])
@@ -55,6 +58,7 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
     setError('')
     if (step === 0) {
       if (!name.trim()) return setError('Give your plan a name first.')
+      if (!perWeek) return setError('Choose the days you train.')
       setDays((cur) => Array.from({ length: perWeek }, (_, i) => cur[i] ?? { dayType: DEFAULT_TYPES[i % DEFAULT_TYPES.length], items: [] }))
     }
     if (step >= 2 && days[dayStep].items.length === 0) return setError(`Add at least one exercise to ${label(days[dayStep], dayStep)}.`)
@@ -74,8 +78,8 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
         const dayName = days.filter((x, k) => label(x, k) === base).length > 1 ? `${base} ${used[base]}` : base
         saved.push(await saveRoutine(db, { ...blankRoutine(profile.id, `${planName}: ${dayName}`), dayType: d.dayType, items: d.items }))
       }
-      await createProgram(db, profile.id, planName, weeks, saved, { startDate: startDate || undefined, trainer })
-      for (const k of ['step', 'name', 'weeks', 'perWeek', 'days', 'startDate', 'trainer']) clearDraft(`plan.${k}`)
+      await createProgram(db, profile.id, planName, weeks, saved, { startDate: startDate || undefined, trainer, weekdays })
+      for (const k of ['step', 'name', 'weeks', 'weekdays', 'days', 'startDate', 'trainer']) clearDraft(`plan.${k}`)
       onDone(await updateProfile(db, { planName, daysPerWeek: perWeek, weeklyTarget: perWeek }))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save the plan.')
@@ -91,7 +95,7 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
       {step === 0 && (
         <>
           <h1>Create your plan</h1>
-          <p className="muted">Start with a name, how long it runs and how many days you train each week.</p>
+          <p className="muted">Start with a name, how long it runs and which days you train.</p>
           <label className="wide">
             Plan name
             <input value={name} maxLength={60} placeholder="For example: Summer plan" onChange={(e) => setName(e.target.value)} />
@@ -106,16 +110,7 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
               ))}
             </select>
           </label>
-          <label className="wide">
-            Training days per week
-            <select value={perWeek} onChange={(e) => setPerWeek(Number(e.target.value))}>
-              {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                <option key={d} value={d}>
-                  {d} {d === 1 ? 'day' : 'days'}
-                </option>
-              ))}
-            </select>
-          </label>
+          <WeekdayPicker value={weekdays} onChange={setWeekdays} />
           <label className="wide">
             Start date
             <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
@@ -159,7 +154,7 @@ export default function PlanBuilderScreen({ db, profile, onCancel, onDone }: Pro
       <div>
         <button type="button" onClick={() => {
             if (step === 0) {
-              for (const k of ['step', 'name', 'weeks', 'perWeek', 'days', 'startDate', 'trainer']) clearDraft(`plan.${k}`)
+              for (const k of ['step', 'name', 'weeks', 'weekdays', 'days', 'startDate', 'trainer']) clearDraft(`plan.${k}`)
               onCancel()
             } else setStep(step - 1)
           }}>

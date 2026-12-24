@@ -13,6 +13,8 @@ import { updateProfile } from '../db/profileRepo'
 import { loadLibrary, searchLibrary } from '../lib/library'
 import { activeProgram, currentDay, startProgram, stopProgram } from '../db/programRepo'
 import ProgramSchedule from '../components/ProgramSchedule'
+import PlanEditor from '../components/PlanEditor'
+import WeekdayPicker from '../components/WeekdayPicker'
 import { toDateKey } from '../lib/dateKey'
 
 const clampInt = (v: string, min: number, max: number, fallback: number): number => {
@@ -43,6 +45,8 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
   const [program, setProgram] = useState<Program | undefined>()
   const [startDate, setStartDate] = useState(() => toDateKey(new Date()))
   const [trainer, setTrainer] = useState('')
+  const [weekdays, setWeekdays] = useState<number[]>([])
+  const [editingPlan, setEditingPlan] = useState(false)
 
   const reload = useCallback(async () => {
     setRoutines(await listRoutines(db, profile.id))
@@ -154,6 +158,10 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
     )
   }
 
+  if (editingPlan && program) {
+    return <PlanEditor db={db} program={program} routines={routines} onClose={() => { setEditingPlan(false); void reload() }} onSaved={reload} onEditExercises={setEditing} />
+  }
+
   return (
     <section className="gym">
       <button type="button" onClick={onBack}>
@@ -186,6 +194,9 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
                 Start today&apos;s workout
               </button>
             )}
+            <button type="button" onClick={() => setEditingPlan(true)}>
+              Edit plan
+            </button>
             <button
               type="button"
               onClick={async () => {
@@ -224,6 +235,12 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
       <button type="button" onClick={() => setShowHelp(true)}>
         How to create a routine
       </button>
+      <button type="button" className="primary" onClick={() => setBuilding(true)}>
+        Create a plan
+      </button>{' '}
+      <button type="button" onClick={() => setEditing(blankRoutine(profile.id))}>
+        Build a day routine
+      </button>
       <h2>My routines</h2>
       {routines.length === 0 && <p className="muted">You have no routines yet. Add a template below or create your own.</p>}
       <ul className="sheet-list">
@@ -245,12 +262,6 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
           </li>
         ))}
       </ul>
-      <button type="button" className="primary" onClick={() => setBuilding(true)}>
-        Create a plan
-      </button>{' '}
-      <button type="button" onClick={() => setEditing(blankRoutine(profile.id))}>
-        Add a single day
-      </button>
       <h2>Templates</h2>
       <section className="card" aria-label="Program details">
         <label className="wide">
@@ -261,7 +272,8 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
           Trainer name (optional)
           <input value={trainer} maxLength={60} placeholder="For example: Rahul" onChange={(e) => setTrainer(e.target.value)} />
         </label>
-        <p className="muted hint">Used when you tap &quot;Start as a program&quot;.</p>
+        <WeekdayPicker value={weekdays} onChange={setWeekdays} />
+        <p className="muted hint">Used when you tap &quot;Start as a program&quot;. With no days chosen, they are spread out for you.</p>
       </section>
       <ul className="sheet-list">
         {ROUTINE_TEMPLATES.map((t) => (
@@ -285,7 +297,7 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
               type="button"
               aria-label={`Start ${t.name} as a program`}
               onClick={async () => {
-                await startProgram(db, profile.id, t.id, 8, { startDate: startDate || undefined, trainer })
+                await startProgram(db, profile.id, t.id, 8, { startDate: startDate || undefined, trainer, weekdays })
                 await reload()
               }}
             >

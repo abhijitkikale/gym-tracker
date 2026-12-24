@@ -196,3 +196,27 @@ test('Discard workout asks first, then removes what was logged today', async () 
   await userEvent.click(screen.getByRole('button', { name: 'Yes, discard' }))
   await waitFor(() => expect(onDiscarded).toHaveBeenCalled())
 })
+
+test('Finish exercise moves it below the unfinished one, and last weights are filled in for added exercises', async () => {
+  localStorage.clear()
+  const db = openDb(`t-finishex-${Date.now()}`)
+  await seedExercises(db)
+  const profile = await getActiveProfile(db)
+  const all = await db.exercises.toArray()
+  const bench = all.find((e) => e.name === 'Flat barbell bench press')!
+  const other = all.find((e) => e.id !== bench.id && e.group !== 'cardio')!
+  await addSet(db, profile.id, '2026-12-01', bench.id, 55, 9)
+  const routine = { id: 'r-fin', profileId: profile.id, name: 'Two', items: [{ exerciseId: bench.id, sets: 1, repsMin: 8, repsMax: 12 }, { exerciseId: other.id, sets: 1, repsMin: 8, repsMax: 12 }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }
+  await db.routines.put(routine)
+  const view = (sets: Awaited<ReturnType<typeof listSets>>) => <RoutinePanel db={db} profile={profile} routineId="r-fin" date="2026-12-10" sets={sets} />
+  const { rerender } = render(view([]))
+  expect(await screen.findByLabelText(`Weight (kg) for ${bench.name} set 1`)).toHaveValue('55')
+  expect(screen.getByLabelText(`Reps for ${bench.name} set 1`)).toHaveValue('9')
+  await userEvent.click(screen.getByRole('button', { name: `Add warm-up set for ${bench.name}` }))
+  expect(screen.getByTitle('Warm-up set')).toHaveTextContent('W')
+  await addSet(db, profile.id, '2026-12-10', bench.id, 55, 9)
+  rerender(view(await listSets(db, profile.id, '2026-12-10')))
+  await userEvent.click(screen.getByRole('button', { name: `Finish ${bench.name}` }))
+  expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label')).filter((n) => n === bench.name || n === other.name)).toEqual([other.name, bench.name])
+  expect(screen.getByRole('button', { name: `Reopen ${bench.name}` })).toBeInTheDocument()
+})
