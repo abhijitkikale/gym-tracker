@@ -7,6 +7,8 @@ import Icon from '../components/Icon'
 import Ring from '../components/Ring'
 import ReminderCard from '../components/ReminderCard'
 import TrainCard from '../components/TrainCard'
+import Achievements, { NewMedals } from '../components/Achievements'
+import ThisWeek from '../components/ThisWeek'
 import type { GymOpen } from '../lib/gymOpen'
 import WeightCard from '../components/WeightCard'
 import {
@@ -253,16 +255,18 @@ export default function TodayScreen({ db, profile, onHelp, onOpenGym, onOpenProg
   return (
     <div className="gym today">
       <img className="home-banner" src={bannerUrl} alt="FITVYN, fitness and vitality" draggable={false} />
-      <div className="page-head">
-        <h1>Today</h1>
+      <header className="today-head">
+        <div>
+          <p>{greet.title}</p>
+          <h1>Today</h1>
+          <p>{greet.line}</p>
+        </div>
         {onHelp && (
           <button type="button" className="help-btn help-inline" aria-label="Help for this page" onClick={onHelp}>
             ?
           </button>
         )}
-      </div>
-      <p className="greeting">{greet.title}</p>
-      <p className="muted greeting-line">{greet.line}</p>
+      </header>
       <InstallCard />
 
       <TrainCard
@@ -274,6 +278,9 @@ export default function TodayScreen({ db, profile, onHelp, onOpenGym, onOpenProg
         onOpenProgress={onOpenProgress}
         workedOut={workedOut}
       />
+      <ThisWeek db={db} profile={profile} />
+      <Achievements db={db} profile={profile} />
+      <NewMedals db={db} profile={profile} stamp={`${foods.length}-${workedOut}`} />
 
       <section className="hero" aria-label="Summary">
         <Ring

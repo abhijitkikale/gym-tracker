@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { PrivacyScreen, privacyAccepted } from './components/PrivacyNotice'
 import Splash from './components/Splash'
 import TabBar, { type TabId } from './components/TabBar'
@@ -13,6 +13,7 @@ import CalendarScreen from './screens/CalendarScreen'
 import GymScreen from './screens/GymScreen'
 import HealthScreen from './screens/HealthScreen'
 import MoreScreen from './screens/MoreScreen'
+import ProgressScreen from './screens/ProgressScreen'
 import TodayScreen from './screens/TodayScreen'
 import WizardScreen from './screens/WizardScreen'
 import HelpSheet from './components/HelpSheet'
@@ -39,6 +40,17 @@ function firstSeenMs(): number | undefined {
   }
 }
 
+function BackupPopup({ onShown, children }: { onShown: () => void; children: ReactNode }) {
+  useEffect(onShown, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="popup-shade">
+      <div role="dialog" aria-label="Backup reminder" className="card backup-popup">
+        {children}
+      </div>
+    </div>
+  )
+}
+
 export default function App({ db: injected, splash = false, privacy = false, wizard = false }: { db?: GymDb; splash?: boolean; privacy?: boolean; wizard?: boolean } = {}) {
   // Production only: reopen on the screen the user left, if that was earlier today. The first open of a new day starts at the first screen.
   const [resume] = useState(() => (wizard ? loadNav() : null))
@@ -52,7 +64,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
   const [gymDate, setGymDate] = useState<string | null>(resume?.gymDate ?? null)
   const [walkOpen, setWalkOpen] = useState(false)
   const [moreKey, setMoreKey] = useState(0)
-  const [moreView, setMoreView] = useState<'menu' | 'settings' | 'progress' | 'routines' | 'guide'>((resume?.moreView as 'menu') ?? 'menu')
+  const [moreView, setMoreView] = useState<'menu' | 'settings' | 'body' | 'routines' | 'guide'>((resume?.moreView as 'menu') ?? 'menu')
   const [reloadKey, setReloadKey] = useState(0)
   const [gymOpts, setGymOpts] = useState<GymOpen>(resume?.routineId ? { routineId: resume.routineId } : {})
   const lastSaved = useRef(Date.now())
@@ -65,12 +77,16 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
     }
   })
   const [backupMsg, setBackupMsg] = useState('')
-  const hideReminderToday = () => {
+  // Saved as soon as the pop-up appears, so it comes once a day even if the app is just closed.
+  const rememberReminder = () => {
     try {
       localStorage.setItem(ASKED_KEY, toDateKey(new Date()))
     } catch {
       // private mode: it will simply ask again next launch
     }
+  }
+  const hideReminderToday = () => {
+    rememberReminder()
     setReminderHidden(true)
   }
   const backUpNow = async () => {
@@ -189,9 +205,14 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
     setGymDate(date)
   }, [])
 
+  /** The Progress tab: calendar on top, the charts below it. */
   const openProgress = useCallback(() => {
     setGymDate(null)
-    setMoreView('progress')
+    setTab('calendar')
+  }, [])
+
+  const openMore = useCallback((view: 'body' | 'settings') => {
+    setMoreView(view)
     setMoreKey((k) => k + 1)
     setTab('more')
   }, [])
@@ -249,8 +270,8 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
   return (
     <>
       <div className="app-bg" data-bg={bgKind} aria-hidden="true" />
-      {!splashUp && !privacyUp && profile && !reminderHidden && (backupMsg !== '' || shouldRemindBackup(profile.lastBackupAt, new Date(), 1, firstSeenMs())) && (
-        <div role="region" aria-label="Backup reminder" className="card backup-banner">
+      {!splashUp && !privacyUp && !wizardUp && !installUp && !unfinished && profile && !reminderHidden && (backupMsg !== '' || shouldRemindBackup(profile.lastBackupAt, new Date(), 1, firstSeenMs())) && (
+        <BackupPopup onShown={rememberReminder}>
           <span>{backupMsg || `Daily reminder: back up your workouts so nothing is lost. Last backup: ${describeLastBackup(profile.lastBackupAt)}.`}</span>{' '}
           {!backupMsg.startsWith('Backup saved') && (
             <button type="button" className="primary" onClick={() => void backUpNow()}>
@@ -260,7 +281,7 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           <button type="button" onClick={hideReminderToday}>
             {backupMsg.startsWith('Backup saved') ? 'Close' : 'Later'}
           </button>
-        </div>
+        </BackupPopup>
       )}
       {unfinished && !splashUp && !privacyUp && !wizardUp && !installUp && (
         <div role="dialog" aria-label="Continue your workout" className="card backup-banner continue-card">
@@ -333,7 +354,10 @@ export default function App({ db: injected, splash = false, privacy = false, wiz
           (gymDate ? (
             <GymScreen db={db} profile={profile} date={gymDate} onBack={() => setGymDate(null)} onOpenWalk={() => setWalkOpen(true)} open={gymOpts} onRoutineChange={(id) => setGymOpts((o) => (o.routineId === id ? o : { ...o, routineId: id }))} />
           ) : (
-            <CalendarScreen db={db} profileId={profile.id} onOpenDate={openGym} />
+            <>
+              <CalendarScreen db={db} profileId={profile.id} onOpenDate={openGym} />
+              <ProgressScreen db={db} profile={profile} onOpenGym={openGym} onOpenBody={() => openMore('body')} onOpenHealth={() => changeTab('health')} onOpenSettings={() => openMore('settings')} />
+            </>
           ))}
         {!walkOpen && tab === 'health' && (profile ? <HealthScreen db={db} profile={profile} /> : <h1>Health</h1>)}
         {!walkOpen && tab === 'more' && profile && (

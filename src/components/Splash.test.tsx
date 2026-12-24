@@ -11,7 +11,7 @@ test('splash renders first and hides the backup reminder', async () => {
   expect(screen.getByTestId('splash')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Tap to start' })).toBeInTheDocument()
   await new Promise((r) => setTimeout(r, 300))
-  expect(screen.queryByRole('region', { name: 'Backup reminder' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('dialog', { name: 'Backup reminder' })).not.toBeInTheDocument()
 })
 
 test('tapping anywhere enters the app on the Today tab', async () => {
@@ -20,7 +20,7 @@ test('tapping anywhere enters the app on the Today tab', async () => {
   await userEvent.click(screen.getByTestId('splash'))
   await waitFor(() => expect(screen.queryByTestId('splash')).not.toBeInTheDocument())
   expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
-  expect(await screen.findByRole('region', { name: 'Backup reminder' })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Backup reminder' })).toBeInTheDocument()
 })
 
 test('Enter key enters the app', async () => {

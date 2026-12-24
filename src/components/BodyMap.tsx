@@ -2,7 +2,7 @@ import Model, { type Muscle } from 'react-body-highlighter'
 import { MUSCLE_LABELS } from '../lib/muscles'
 
 /** Which parts of the picture belong to each of our muscles. */
-const PARTS: Record<string, Muscle[]> = {
+export const PARTS: Record<string, Muscle[]> = {
   chest: ['chest'],
   shoulders: ['front-deltoids', 'back-deltoids'],
   biceps: ['biceps'],

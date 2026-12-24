@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import LineChart from '../components/LineChart'
+import HeatBody from '../components/HeatBody'
 import type { GymDb } from '../db/db'
 import { listExercises } from '../db/exerciseRepo'
 import type { Profile, SetEntry } from '../db/types'
@@ -14,6 +15,19 @@ const RANGES = [
   { key: 28, label: '4 weeks' },
   { key: 84, label: '12 weeks' },
 ]
+
+/** Which drawn muscles each group colours. */
+const GROUP_MUSCLES: Record<string, string[]> = {
+  chest: ['chest'],
+  back: ['lats', 'middle back', 'lower back', 'traps'],
+  legs: ['quadriceps', 'hamstrings', 'calves', 'adductors', 'abductors'],
+  shoulders: ['shoulders'],
+  biceps: ['biceps'],
+  triceps: ['triceps'],
+  core: ['abdominals'],
+  glutes: ['glutes'],
+  forearms: ['forearms'],
+}
 
 /** Muscle group view of training: volume, sets and days per group, with change against the period before. */
 export default function MuscleProgress({ db, profile }: { db: GymDb; profile: Profile }) {
@@ -44,6 +58,9 @@ export default function MuscleProgress({ db, profile }: { db: GymDb; profile: Pr
   const total = stats.reduce((t, s) => t + s.sets, 0)
   const vol = (kg: number) => Math.round(kgToDisplay(kg, unit)).toLocaleString()
 
+  const topSets = Math.max(1, ...stats.map((s) => s.sets))
+  const levels = Object.fromEntries(stats.filter((s) => s.sets > 0).flatMap((s) => (GROUP_MUSCLES[s.group] ?? []).map((m) => [m, Math.max(1, Math.ceil((s.sets / topSets) * 4))])))
+
   if (!sets) return <p className="muted">Loading…</p>
   return (
     <div className="muscle-progress">
@@ -55,6 +72,19 @@ export default function MuscleProgress({ db, profile }: { db: GymDb; profile: Pr
         ))}
       </div>
       {total === 0 && <p className="empty">No workouts logged in this period yet. Finish a workout and your muscle groups appear here.</p>}
+      {total > 0 && (
+        <section className="card heat-card" aria-label="Body heat map">
+          <HeatBody levels={levels} />
+          <p className="heat-key">
+            <span>Less</span>
+            <i className="mf-lv1" />
+            <i className="mf-lv2" />
+            <i className="mf-lv3" />
+            <i className="mf-lv4" />
+            <span>Most sets</span>
+          </p>
+        </section>
+      )}
       <ul className="item-list muscle-list">
         {[...stats]
           .sort((a, b) => b.volumeKg - a.volumeKg)

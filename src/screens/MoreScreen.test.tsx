@@ -27,12 +27,10 @@ test('lists entries; period calendar only for female; supplements disabled', asy
   expect(screen.getByText('Later')).toBeInTheDocument()
 })
 
-test('progress is the first menu entry and opens the progress screen', async () => {
+test('progress and analytics are no longer here: they live on the Progress tab', async () => {
   await setup()
-  const buttons = screen.getAllByRole('button')
-  expect(buttons[0]).toHaveAccessibleName('Progress')
-  await userEvent.click(buttons[0])
-  expect(await screen.findByRole('heading', { name: 'Progress' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Progress' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument()
 })
 
 test('period calendar switches to health tab for female', async () => {

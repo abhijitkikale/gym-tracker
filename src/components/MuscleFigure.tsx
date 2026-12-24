@@ -62,13 +62,13 @@ export const REGIONS: Record<string, Shape[]> = {
   ],
 }
 
-export function draw(shape: Shape, props: Record<string, string>, key: number) {
+export function draw(shape: Shape, props: Record<string, string>, key: string) {
   if (shape.t === 'e') return <ellipse key={key} cx={shape.cx} cy={shape.cy} rx={shape.rx} ry={shape.ry} {...props} />
   if (shape.t === 'r') return <rect key={key} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={4} {...props} />
   return <polygon key={key} points={shape.pts} {...props} />
 }
 
-function Figure({ view, primary, secondary }: { view: FigureView; primary: string[]; secondary: string[] }) {
+function Figure({ view, primary, secondary, levels }: { view: FigureView; primary: string[]; secondary: string[]; levels?: Record<string, number> }) {
   const roleOf = (m: string): 'primary' | 'secondary' | null =>
     primary.includes(m) ? 'primary' : secondary.includes(m) ? 'secondary' : null
   const shown = Object.keys(REGIONS).filter((m) => (MUSCLE_VIEWS[m] ?? []).includes(view))
@@ -83,10 +83,10 @@ function Figure({ view, primary, secondary }: { view: FigureView; primary: strin
       <rect className="mf-body" x="52" y="104" width="16" height="106" rx="8" />
       {shown
         .filter((m) => !roleOf(m))
-        .flatMap((m) => REGIONS[m].map((s, i) => draw(s, { className: 'mf-idle' }, i)))}
+        .flatMap((m) => REGIONS[m].map((s, i) => draw(s, { className: 'mf-idle' }, `${m}-${i}`)))}
       {hit.flatMap((m) =>
         REGIONS[m].map((s, i) =>
-          draw(s, { className: roleOf(m) === 'primary' ? 'mf-primary' : 'mf-secondary', 'data-muscle': m, 'data-role': roleOf(m)! }, i),
+          draw(s, { className: levels?.[m] ? `mf-lv${levels[m]}` : roleOf(m) === 'primary' ? 'mf-primary' : 'mf-secondary', 'data-muscle': m, 'data-role': roleOf(m)! }, `${m}-${i}`),
         ),
       )}
     </svg>
@@ -98,17 +98,20 @@ export default function MuscleFigure({
   primary,
   secondary,
   view,
+  levels,
 }: {
   primary: string[]
   secondary: string[]
   view?: FigureView | 'both'
+  /** 1 (a little) to 4 (the most trained): colours each muscle by how much it was trained. */
+  levels?: Record<string, number>
 }) {
   const v = view ?? bestView([...primary, ...secondary])
   const names = [...primary, ...secondary].map(muscleLabel).join(', ')
   return (
     <div className="muscle-figure-wrap" aria-label={names ? `Muscles worked: ${names}` : 'Muscle map'}>
-      {(v === 'front' || v === 'both') && <Figure view="front" primary={primary} secondary={secondary} />}
-      {(v === 'back' || v === 'both') && <Figure view="back" primary={primary} secondary={secondary} />}
+      {(v === 'front' || v === 'both') && <Figure view="front" primary={primary} secondary={secondary} levels={levels} />}
+      {(v === 'back' || v === 'both') && <Figure view="back" primary={primary} secondary={secondary} levels={levels} />}
     </div>
   )
 }

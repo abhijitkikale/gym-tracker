@@ -49,7 +49,7 @@ test('typing shows matches in a dropdown list without Add or Choose wording, wit
   expect(list.textContent).not.toMatch(/\bAdd\b|\bChoose\b/)
   await ue.click(s.getAllByRole('button', { name: /^What is .*\?$/ })[0])
   expect(s.getByRole('link', { name: 'YouTube' })).toBeInTheDocument()
-  expect(s.getByRole('link', { name: 'MuscleWiki' })).toBeInTheDocument()
+  expect(s.queryByRole('link', { name: 'MuscleWiki' })).not.toBeInTheDocument()
   expect(s.getByRole('note').textContent).toMatch(/Works /)
 })
 
@@ -60,7 +60,7 @@ it('lets the person save their own YouTube link from the ? panel, and rejects ot
   await userEvent.type(screen.getByLabelText('Find an exercise'), 'barbell deadlift')
   await userEvent.click((await screen.findAllByRole('button', { name: /^What is .*\?$/ }))[0])
   expect(screen.getByRole('link', { name: 'YouTube' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'MuscleWiki' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'MuscleWiki' })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Add video' }))
   const box = screen.getByLabelText(/^Your YouTube link for /)
   await userEvent.type(box, 'https://example.com/x')

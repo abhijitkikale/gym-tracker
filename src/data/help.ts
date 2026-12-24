@@ -16,7 +16,7 @@ export const HELP: Record<string, HelpTopic> = {
     ],
   },
   calendar: {
-    title: 'Calendar',
+    title: 'Progress',
     steps: [
       'Every day with a logged workout, food or other entry is marked.',
       'Tap a date to open it. You can log or review a workout for any day, including past days.',
@@ -46,7 +46,7 @@ export const HELP: Record<string, HelpTopic> = {
   more: {
     title: 'More',
     steps: [
-      'Progress, Body sizes, Photos, Routines, Analytics, Profile, Exercise library, Settings and this guide all start here.',
+      'Body sizes, Photos, Routines, Profile, Exercise library, Settings and this guide all start here.',
       'Set-up guide runs the short question list again to suggest a plan.',
     ],
   },

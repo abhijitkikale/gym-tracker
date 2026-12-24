@@ -7,6 +7,7 @@ import type { Profile, Program, Routine, RoutineItem } from '../db/types'
 import { blankRoutine, copyTemplate, deleteRoutine, listRoutines, saveRoutine } from '../db/routineRepo'
 import RoutineItemsEditor from '../components/RoutineItemsEditor'
 import PlanBuilderScreen from './PlanBuilderScreen'
+import AiRoutineScreen from './AiRoutineScreen'
 import RoutineGuideScreen from './RoutineGuideScreen'
 import { DAY_TYPES, dayTypeGroups, dayTypeLabel } from '../lib/dayTypes'
 import { updateProfile } from '../db/profileRepo'
@@ -41,6 +42,7 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
   const [showHelp, setShowHelp] = useState(false)
+  const [askingAi, setAskingAi] = useState(false)
   const [building, setBuilding] = useState(false)
   const [program, setProgram] = useState<Program | undefined>()
   const [startDate, setStartDate] = useState(() => toDateKey(new Date()))
@@ -103,6 +105,21 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
           setPlanName(p.planName ?? '')
           setBuilding(false)
           await reload()
+        }}
+      />
+    )
+  }
+
+  if (askingAi) {
+    return (
+      <AiRoutineScreen
+        db={db}
+        profile={profile}
+        lib={lib}
+        onBack={() => setAskingAi(false)}
+        onSaved={async () => {
+          await reload()
+          setAskingAi(false)
         }}
       />
     )
@@ -237,6 +254,9 @@ export default function RoutinesScreen({ db, profile, onBack, onStart, onProfile
       </button>
       <button type="button" className="primary" onClick={() => setBuilding(true)}>
         Create a plan
+      </button>{' '}
+      <button type="button" onClick={() => setAskingAi(true)}>
+        Plan with AI
       </button>{' '}
       <button type="button" onClick={() => setEditing(blankRoutine(profile.id))}>
         Build a day routine

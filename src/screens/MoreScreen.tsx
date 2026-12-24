@@ -10,16 +10,14 @@ import BodyScreen from './BodyScreen'
 import InstallCard from '../components/InstallCard'
 import AboutScreen from './AboutScreen'
 import ExerciseLibraryScreen from './ExerciseLibraryScreen'
-import ProgressScreen from './ProgressScreen'
 import RoutinesScreen from './RoutinesScreen'
-import AnalyticsScreen from './AnalyticsScreen'
 import GuideScreen from './GuideScreen'
 import ProfileScreen from './ProfileScreen'
 import WalkScreen from './WalkScreen'
 import PhotoLogScreen from './PhotoLogScreen'
 import SettingsScreen from './SettingsScreen'
 
-type View = 'menu' | 'progress' | 'body' | 'library' | 'routines' | 'analytics' | 'profile' | 'guide' | 'settings' | 'about' | 'walk' | 'photos'
+type View = 'menu' | 'body' | 'library' | 'routines' | 'profile' | 'guide' | 'settings' | 'about' | 'walk' | 'photos'
 
 export default function MoreScreen({
   db,
@@ -38,7 +36,7 @@ export default function MoreScreen({
   onOpenHealth: () => void
   onRestored: () => void
   onProfileChange?: (p: Profile) => void
-  /** Opens gym mode for a date (used by Progress). */
+  /** Opens gym mode for a date (used by Routines and the library). */
   onOpenGym?: (date: string, opts?: GymOpen) => void
   initialView?: View
   /** Re-runs the set-up guide. */
@@ -54,22 +52,9 @@ export default function MoreScreen({
   useEffect(() => {
     onViewChange?.(view)
   }, [view, onViewChange])
-  if (view === 'progress')
-    return (
-      <ProgressScreen
-        db={db}
-        profile={profile}
-        onBack={back}
-        onOpenGym={onOpenGym}
-        onOpenBody={() => setView('body')}
-        onOpenHealth={onOpenHealth}
-        onOpenSettings={() => setView('settings')}
-      />
-    )
   if (view === 'body') return <BodyScreen db={db} profile={profile} onBack={back} />
   if (view === 'profile' && onProfileChange) return <ProfileScreen db={db} profile={profile} onBack={back} onProfileChange={onProfileChange} onRunWizard={onRunWizard} />
   if (view === 'guide') return <GuideScreen onBack={back} />
-  if (view === 'analytics') return <AnalyticsScreen db={db} profile={profile} onBack={back} />
   if (view === 'routines')
     return (
       <RoutinesScreen
@@ -116,18 +101,6 @@ export default function MoreScreen({
         <h1>More</h1>
       </PhotoHead>
       <ul className="sheet-list menu-list">
-        <li>
-          <button type="button" onClick={() => setView('progress')}>
-            <Icon name="chart" size={20} />
-            Progress
-          </button>
-        </li>
-        <li>
-          <button type="button" onClick={() => setView('analytics')}>
-            <Icon name="chart" size={20} />
-            Analytics
-          </button>
-        </li>
         <li>
           <button type="button" onClick={() => setView('body')}>
             <Icon name="run" size={20} />

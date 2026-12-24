@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { GymDb } from '../db/db'
 import { ensureExerciseForLib } from '../db/exerciseRepo'
 import { findByLibId, loadLibrary, normaliseName } from '../lib/library'
-import { muscleWikiSearchUrl, parseVideoUrl, youtubeSearchUrl } from '../lib/videoUrl'
+import { parseVideoUrl, youtubeSearchUrl } from '../lib/videoUrl'
 
 interface Props {
   name: string
@@ -14,7 +14,7 @@ interface Props {
   libId?: string
 }
 
-/** The three video options everywhere: YouTube search, MuscleWiki search, and the person's own saved video (or a way to add one). */
+/** The video options everywhere: YouTube search, and the person's own saved video (or a way to add one). */
 export default function ExerciseLinks({ name, videoUrl, db, libId }: Props) {
   const [mine, setMine] = useState<string | undefined>(videoUrl)
   const [adding, setAdding] = useState(false)
@@ -58,10 +58,6 @@ export default function ExerciseLinks({ name, videoUrl, db, libId }: Props) {
       <span>
         <a href={youtubeSearchUrl(name)} target="_blank" rel="noopener noreferrer">
           YouTube
-        </a>
-        {' · '}
-        <a href={muscleWikiSearchUrl(name)} target="_blank" rel="noopener noreferrer">
-          MuscleWiki
         </a>
         {' · '}
         {mine ? (

@@ -30,6 +30,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,jpg,jpeg,svg,ico,webp,webmanifest}'],
         navigateFallback: 'index.html',
+        // Exercise drawings are fetched when first seen, then kept on the phone for offline use.
+        runtimeCaching: [{ urlPattern: /\/art\/[^/]+\.txt$/, handler: 'CacheFirst' as const, options: { cacheName: 'exercise-art' } }],
       },
       manifest: {
         name: 'FITVYN',

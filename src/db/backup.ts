@@ -133,24 +133,14 @@ export function describeLastBackup(iso: string | undefined, now = new Date()): s
   return `${when} (${days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`})`
 }
 
-/** Builds the backup file and hands it to the phone's share sheet (Drive, Files, email ...), or downloads it. Cancelling the share window saves nothing. */
-export async function shareBackup(db: GymDb): Promise<BackupResult> {
-  const file = await exportAll(db)
-  const blob = new Blob([JSON.stringify(file)], { type: 'application/json' })
+const todayKey = (): string => {
   const d = new Date()
-  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  const fileName = `gym-backup-${key}.json`
-  const shareFile = new File([blob], fileName, { type: 'application/json' })
-  if (navigator.canShare?.({ files: [shareFile] }) && navigator.share) {
-    try {
-      await navigator.share({ files: [shareFile], title: 'Gym backup' })
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return { method: 'cancelled', fileName }
-      throw e
-    }
-    return { method: 'share', fileName }
-  }
-  const url = URL.createObjectURL(blob)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Saves text as a file in the phone's Downloads folder. */
+export function downloadText(fileName: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }))
   const a = document.createElement('a')
   a.href = url
   a.download = fileName
@@ -159,5 +149,31 @@ export async function shareBackup(db: GymDb): Promise<BackupResult> {
   a.remove()
   // Safari can cancel a download whose URL is revoked straight away.
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
+}
+
+/** The reliable way: the backup file goes straight to the Downloads folder. */
+export async function downloadBackup(db: GymDb): Promise<BackupResult> {
+  const text = JSON.stringify(await exportAll(db))
+  const fileName = `gym-backup-${todayKey()}.json`
+  downloadText(fileName, text, 'application/json')
   return { method: 'download', fileName }
+}
+
+/**
+ * Hands the backup to the phone's share sheet (Drive, email ...). Android Chrome refuses to share .json files, so the
+ * same content goes as a .txt file, which Restore accepts too. If sharing is not possible it downloads instead.
+ */
+export async function shareBackup(db: GymDb): Promise<BackupResult> {
+  const text = JSON.stringify(await exportAll(db))
+  const fileName = `gym-backup-${todayKey()}.txt`
+  const shareFile = new File([text], fileName, { type: 'text/plain' })
+  if (navigator.share && navigator.canShare?.({ files: [shareFile] })) {
+    try {
+      await navigator.share({ files: [shareFile], title: 'Gym backup' })
+      return { method: 'share', fileName }
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return { method: 'cancelled', fileName }
+    }
+  }
+  return downloadBackup(db)
 }

@@ -220,3 +220,23 @@ test('Finish exercise moves it below the unfinished one, and last weights are fi
   expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label')).filter((n) => n === bench.name || n === other.name)).toEqual([other.name, bench.name])
   expect(screen.getByRole('button', { name: `Reopen ${bench.name}` })).toBeInTheDocument()
 })
+
+test('exercises start closed, and ones trained before in this routine come back', async () => {
+  localStorage.clear()
+  const db = openDb(`t-before-${Date.now()}`)
+  await seedExercises(db)
+  const profile = await getActiveProfile(db)
+  const all = (await db.exercises.toArray()).filter((e) => e.group === 'legs')
+  const [planned, added, elsewhere] = all
+  await db.routines.put({ id: 'r-legs', profileId: profile.id, name: 'Legs', dayType: 'legs', items: [{ exerciseId: planned.id, sets: 3, repsMin: 8, repsMax: 12 }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' })
+  await db.sessions.put({ id: 's1', profileId: profile.id, date: '2026-12-03', startedAt: '2026-12-03T10:00:00Z', routineId: 'r-legs' })
+  await addSet(db, profile.id, '2026-12-03', added.id, 80, 10, undefined, { sessionId: 's1' })
+  await addSet(db, profile.id, '2026-12-02', elsewhere.id, 40, 10)
+  render(<RoutinePanel db={db} profile={profile} routineId="r-legs" date="2026-12-10" sets={[]} />)
+  const card = await screen.findByRole('group', { name: added.name })
+  expect(card).toHaveClass('closed')
+  await waitFor(() => expect(screen.getByLabelText(`Weight (kg) for ${added.name} set 1`)).toHaveValue('80'))
+  await userEvent.click(card.querySelector('button.ws-head')!)
+  expect(card).not.toHaveClass('closed')
+  expect(screen.getByRole('button', { name: `Add ${elsewhere.name} again` })).toBeInTheDocument()
+})

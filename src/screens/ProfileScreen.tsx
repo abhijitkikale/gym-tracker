@@ -31,12 +31,12 @@ export default function ProfileScreen({ db, profile, onBack, onProfileChange, on
       const [sets, cardio, dates] = await Promise.all([db.sets.where('profileId').equals(profile.id).toArray(), db.cardio.where('profileId').equals(profile.id).toArray(), trainedDates(db, profile.id)])
       const today = toDateKey(new Date())
       const life = tiles(sets, cardio, 'all', today)
-      if (!cancelled) setStats({ ...life, streak: weeksInARow(dates, today, profile.weeklyTarget && profile.weeklyTarget > 0 ? profile.weeklyTarget : 1) })
+      if (!cancelled) setStats({ ...life, streak: weeksInARow(dates, today) })
     })().catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [db, profile.id, profile.weeklyTarget])
+  }, [db, profile.id])
 
   const save = async (patch: Partial<Omit<Profile, 'id'>>) => onProfileChange(await updateProfile(db, patch))
   const setReminders = (patch: Partial<typeof reminders>) => save({ reminders: { ...reminders, ...patch } })

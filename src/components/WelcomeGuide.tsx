@@ -22,8 +22,8 @@ export default function WelcomeGuide({ onClose, onOpenGuide }: { onClose: () => 
       <ul>
         <li>The ? button at the top of every page explains that page.</li>
         <li>Today shows your streak and today's workout. Tap Start workout to begin.</li>
-        <li>Gym mode (from Today or the Calendar) logs sets, with voice, a rep counter and a plate calculator.</li>
-        <li>More has Routines, Analytics, the Exercise library, Profile and Settings.</li>
+        <li>Gym mode (from Today or the Progress tab) logs sets, with voice, a rep counter and a plate calculator.</li>
+        <li>Progress has your calendar and charts. More has Routines, the Exercise library, Profile and Settings.</li>
         <li>Everything stays on this phone. Back up from Settings now and then.</li>
       </ul>
       <button type="button" className="primary" onClick={onClose} autoFocus>

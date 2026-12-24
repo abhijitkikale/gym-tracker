@@ -10,11 +10,12 @@ import { estimate1RM, exerciseRecords, historyByDate } from '../lib/records'
 import { sentence } from '../lib/text'
 import { kgToDisplay } from '../lib/units'
 import LineChart, { type ChartPoint } from './LineChart'
-import MuscleFigure from './MuscleFigure'
+import HeatBody from './HeatBody'
 import { exerciseImage } from '../assets/exerciseImages'
 import { libImageUrls } from '../lib/libImages'
 import { parseVideoUrl } from '../lib/videoUrl'
 import ExerciseLinks from './ExerciseLinks'
+import ExerciseArt from './ExerciseArt'
 
 type Tab = 'guide' | 'history' | 'records' | 'charts'
 const TABS: { id: Tab; label: string }[] = [
@@ -109,6 +110,9 @@ export default function ExerciseDetail({ db, profile, entry, row, onBack, onUse 
         Back
       </button>
       <h1>{name}</h1>
+      <div className="ex-stage">
+        <ExerciseArt name={name} size={220} />
+      </div>
       {openPics.length > 0 && (
         <>
           <div className="lib-thumbs">
@@ -132,7 +136,7 @@ export default function ExerciseDetail({ db, profile, entry, row, onBack, onUse 
         <div>
           {entry ? (
             <>
-              <MuscleFigure primary={entry.primary} secondary={entry.secondary} />
+              <HeatBody levels={Object.fromEntries([...entry.secondary.map((m) => [m, 2]), ...entry.primary.map((m) => [m, 4])])} />
               <ul className="sheet-list">
                 <li>Equipment: {sentence(entry.equipment)}</li>
                 <li>Level: {sentence(entry.level)}</li>

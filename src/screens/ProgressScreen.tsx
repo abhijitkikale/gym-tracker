@@ -1,3 +1,4 @@
+import AnalyticsScreen from './AnalyticsScreen'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PhotoHead, PhotoSlice } from '../components/Photo'
 import { photos } from '../assets/photos'
@@ -18,7 +19,7 @@ import DayEditor from './DayEditor'
 import MuscleProgress from './MuscleProgress'
 import WalkHistory from './WalkHistory'
 
-type Segment = 'muscles' | 'exercises' | 'daily' | 'walks' | 'body'
+type Segment = 'muscles' | 'exercises' | 'daily' | 'walks' | 'body' | 'totals'
 type RangeKey = '30' | '90' | 'all'
 type Metric = 'top' | 'e1rm' | 'volume'
 type CardioMetric = 'minutes' | 'km'
@@ -26,7 +27,8 @@ type CardioMetric = 'minutes' | 'km'
 interface Props {
   db: GymDb
   profile: Profile
-  onBack: () => void
+  /** Only when opened as its own page. */
+  onBack?: () => void
   onOpenGym?: (date: string) => void
   onOpenBody?: () => void
   onOpenHealth?: () => void
@@ -39,6 +41,7 @@ const SEGMENTS: { key: Segment; label: string }[] = [
   { key: 'daily', label: 'Daily' },
   { key: 'walks', label: 'Walks' },
   { key: 'body', label: 'Body' },
+  { key: 'totals', label: 'Totals' },
 ]
 
 function Seg<T extends string>({
@@ -81,10 +84,16 @@ export default function ProgressScreen({ db, profile, onBack, onOpenGym, onOpenB
   }
   return (
     <section className="gym progress">
-      <button type="button" onClick={onBack}>Back</button>
-      <PhotoHead src={photos.bannerRack}>
+      {onBack ? (
+        <>
+          <button type="button" onClick={onBack}>Back</button>
+          <PhotoHead src={photos.bannerRack}>
+            <h1>Progress</h1>
+          </PhotoHead>
+        </>
+      ) : (
         <h1>Progress</h1>
-      </PhotoHead>
+      )}
       {sampleOn && (
         <p className="muted hint">
           Sample data is on.{' '}
@@ -100,6 +109,7 @@ export default function ProgressScreen({ db, profile, onBack, onOpenGym, onOpenB
       {segment === 'exercises' && <ExerciseProgress db={db} profile={profile} onOpenGym={onOpenGym} />}
       {segment === 'daily' && <DailyProgress db={db} profile={profile} onEdit={setEditDate} />}
       {segment === 'walks' && <WalkHistory db={db} profile={profile} />}
+      {segment === 'totals' && <AnalyticsScreen db={db} profile={profile} />}
       {segment === 'body' && (
         <div className="progress-body">
           <button type="button" className="card link-card photo-link" style={{ backgroundImage: `url(${photos.abs})` }} onClick={onOpenBody}>

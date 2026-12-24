@@ -8,7 +8,7 @@ import { toDateKey } from './lib/dateKey'
 
 test('renders four tabs and switches screens', async () => {
   render(<App db={new GymDb(`t-${newId()}`)} />)
-  for (const name of ['Today', 'Calendar', 'Health', 'More']) {
+  for (const name of ['Today', 'Progress', 'Health', 'More']) {
     expect(screen.getByRole('button', { name })).toBeInTheDocument()
   }
   expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
@@ -17,13 +17,13 @@ test('renders four tabs and switches screens', async () => {
   expect(screen.getByRole('button', { name: 'Health' })).toHaveAttribute('aria-current', 'page')
 })
 
-test('tapping a calendar date opens gym mode and keeps the Calendar tab highlighted', async () => {
+test('tapping a calendar date opens gym mode and keeps the Progress tab highlighted', async () => {
   render(<App db={new GymDb(`t-${newId()}`)} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Calendar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Progress' }))
   await userEvent.click(await screen.findByTestId(`day-${toDateKey(new Date())}`))
   await userEvent.click(await screen.findByRole('button', { name: 'Log workout for this day' }))
   expect(await screen.findByTestId('rep-counter-slot')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Calendar' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('button', { name: 'Progress' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('More tab opens Body sizes and Back returns', async () => {
@@ -39,9 +39,9 @@ test('backup reminder shows when never backed up, Later hides it', async () => {
   localStorage.setItem('gym.firstSeen', String(Date.now() - 5 * 86_400_000))
   localStorage.removeItem('gym.backupAsked')
   render(<App db={new GymDb(`t-${newId()}`)} />)
-  expect(await screen.findByRole('region', { name: 'Backup reminder' })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Backup reminder' })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Later' }))
-  expect(screen.queryByRole('region', { name: 'Backup reminder' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('dialog', { name: 'Backup reminder' })).not.toBeInTheDocument()
 })
 
 test('Back up now in the daily reminder makes the backup itself', async () => {
@@ -63,7 +63,7 @@ test('Later hides the reminder for the rest of the day', async () => {
   first.unmount()
   render(<App db={new GymDb(`t-${newId()}`)} />)
   await screen.findByRole('button', { name: 'Start a walk' })
-  expect(screen.queryByRole('region', { name: 'Backup reminder' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('dialog', { name: 'Backup reminder' })).not.toBeInTheDocument()
 })
 
 test('Start a walk on Today opens the tracker and Back returns to Today', async () => {
@@ -76,7 +76,7 @@ test('Start a walk on Today opens the tracker and Back returns to Today', async 
 
 test('Walk or run in gym mode opens the tracker and Back returns to gym mode', async () => {
   render(<App db={new GymDb(`t-${newId()}`)} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Calendar' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Progress' }))
   await userEvent.click(await screen.findByTestId(`day-${toDateKey(new Date())}`))
   await userEvent.click(await screen.findByRole('button', { name: 'Log workout for this day' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Walk or run' }))
@@ -195,5 +195,5 @@ test('a brand-new user is not nagged to back up on the first day', async () => {
   localStorage.removeItem('gym.firstSeen')
   render(<App db={new GymDb(`t-${newId()}`)} />)
   await screen.findByRole('heading', { name: 'Today' })
-  expect(screen.queryByRole('region', { name: 'Backup reminder' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('dialog', { name: 'Backup reminder' })).not.toBeInTheDocument()
 })

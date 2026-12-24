@@ -9,7 +9,7 @@ const ICONS: Record<TabId, string> = {
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'today', label: 'Today' },
-  { id: 'calendar', label: 'Calendar' },
+  { id: 'calendar', label: 'Progress' },
   { id: 'health', label: 'Health' },
   { id: 'more', label: 'More' },
 ]

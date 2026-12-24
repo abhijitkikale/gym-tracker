@@ -13,7 +13,7 @@ interface Props {
   db?: GymDb
 }
 
-/** A small "What is this?" button: a plain explanation plus YouTube, MuscleWiki and the person's own video. */
+/** A small "What is this?" button: a plain explanation plus YouTube and the person's own video. */
 export default function ExerciseInfo({ e, name, db }: Props) {
   const [open, setOpen] = useState(false)
   const title = e?.name ?? name ?? 'Exercise'

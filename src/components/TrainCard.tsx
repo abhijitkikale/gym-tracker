@@ -55,7 +55,7 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
         if (cancelled) return
         setFinishedToday(sessions.some((x) => x.date === today && !!x.endedAt))
         setWeek(weekRow(dates, today))
-        setStreak(weeksInARow(dates, today, target))
+        setStreak(weeksInARow(dates, today))
         setProgram(program)
         setAllRoutines(routines)
         setNext(routines.find((r) => r.id === currentRoutineId(program)) ?? nextRoutine(routines, sessions))
@@ -73,6 +73,11 @@ export default function TrainCard({ db, profile, onStart, onOpenRoutines, onFree
         <h2>
           {streak} week streak
         </h2>
+        {target > 1 && (
+          <p className="muted">
+            {week.filter((d) => d.trained).length} of {target} days this week
+          </p>
+        )}
         <ul className="week-row" aria-label="This week">
           {week.map((d, i) => (
             <li

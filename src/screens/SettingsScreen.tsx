@@ -1,7 +1,8 @@
 import { sentence } from '../lib/text'
 import { useEffect, useState } from 'react'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { BackupError, backupMessage, describeLastBackup, importAll, parseBackup, resetAll, shareBackup } from '../db/backup'
+import { BackupError, backupMessage, describeLastBackup, importAll, parseBackup, resetAll, shareBackup, downloadBackup, downloadText, type BackupResult } from '../db/backup'
+import { setsCsv } from '../lib/analytics'
 import type { GymDb } from '../db/db'
 import { updateProfile } from '../db/profileRepo'
 import { loadSampleData, removeSampleData } from '../db/sampleData'
@@ -151,11 +152,11 @@ export default function SettingsScreen({
     }
   }
 
-  const exportBackup = async () => {
+  const exportBackup = async (make: (d: GymDb) => Promise<BackupResult>) => {
     setError('')
     setMessage('')
     try {
-      const r = await shareBackup(db)
+      const r = await make(db)
       if (r.method === 'cancelled') {
         setMessage(backupMessage(r))
         return
@@ -166,6 +167,16 @@ export default function SettingsScreen({
     } catch {
       setError('Could not export the backup.')
     }
+  }
+
+  const exportCsv = async () => {
+    setError('')
+    setMessage('')
+    const mine = await db.sets.where('profileId').equals(profile.id).toArray()
+    if (!mine.length) return setMessage('No sets logged yet, so there is nothing to put in a spreadsheet.')
+    const name = `gym-sets-${toDateKey(new Date())}.csv`
+    downloadText(name, setsCsv(mine, await db.exercises.toArray()), 'text/csv')
+    setMessage(`Spreadsheet saved to the Downloads folder as ${name}.`)
   }
 
   const chooseFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -227,7 +238,6 @@ export default function SettingsScreen({
           {error}
         </p>
       )}
-      {message && <p role="status">{message}</p>}
       <div>
         <label>
           Sex
@@ -372,14 +382,21 @@ export default function SettingsScreen({
       <p>
         <strong>Last backup:</strong> <span data-testid="last-backup">{describeLastBackup(profile.lastBackupAt)}</span>
       </p>
-      <p className="muted">The backup is one file with all your data (workouts, food, body, routines). Back up opens your phone's share window: choose Drive, Files, email or another place. Without a share window it goes to the Downloads folder.</p>
-      <button type="button" className="primary" onClick={exportBackup}>
+      <p className="muted">The backup is one file with all your data (workouts, food, body, routines). Back up now saves it to your phone's Downloads folder. Send a copy lets you put it in Drive or email it (as a .txt file, which Restore also accepts).</p>
+      <button type="button" className="primary" onClick={() => void exportBackup(downloadBackup)}>
         Back up now
+      </button>{' '}
+      <button type="button" onClick={() => void exportBackup(shareBackup)}>
+        Send a copy
+      </button>{' '}
+      <button type="button" onClick={() => void exportCsv()}>
+        Spreadsheet (CSV)
       </button>
+      {message && <p role="status" className="empty empty-ok">{message}</p>}
       <div>
         <label>
           Restore backup
-          <input type="file" accept="application/json,.json" onChange={chooseFile} />
+          <input type="file" accept="application/json,.json,text/plain,.txt" onChange={chooseFile} />
         </label>
       </div>
       <h2>Sample data</h2>

@@ -15,17 +15,3 @@ test('rejects other sites, junk and empty input', () => {
 test('builds a YouTube search for the exercise', () => {
   expect(youtubeSearchUrl('Barbell Squat')).toBe('https://www.youtube.com/results?search_query=Barbell%20Squat%20how%20to')
 })
-
-import { muscleWikiUrl } from './videoUrl'
-describe('muscleWikiUrl', () => {
-  it('links to the muscle page, or the index', () => {
-    expect(muscleWikiUrl('chest')).toBe('https://musclewiki.com/exercises/chest')
-    expect(muscleWikiUrl('quadriceps')).toBe('https://musclewiki.com/exercises/quads')
-    expect(muscleWikiUrl()).toBe('https://musclewiki.com/exercises')
-  })
-})
-
-import { muscleWikiSearchUrl } from './videoUrl'
-test('muscleWikiSearchUrl searches musclewiki.com for the exercise', () => {
-  expect(muscleWikiSearchUrl('Barbell curl')).toBe('https://duckduckgo.com/?q=!ducky%20site%3Amusclewiki.com%2Fexercise%20Barbell%20curl')
-})
